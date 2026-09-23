@@ -1,0 +1,14 @@
+@import url('/static/brand/tokens.css');
+@font-face {font-family:'Noto Sans'; src:url('/static/brand/sans.ttf'); font-weight:100 900; font-display:swap}
+@font-face {font-family:'Noto Sans Mono'; src:url('/static/brand/mono.ttf'); font-weight:100 900; font-display:swap}
+:root {font-family:var(--bk-font-sans); color:var(--bk-text); background:var(--bk-bg); line-height:1.5}
+main {max-width:960px; margin:2rem auto; padding:0 1rem}
+header {display:flex; align-items:center; gap:2rem} #brand-logo {width:150px; height:auto}
+section {margin-top:1.5rem} h1,h2 {line-height:1.2; color:var(--bk-strong)}
+button,input,select {font:inherit; padding:.55rem .9rem; margin:.3rem}
+input,select {background:var(--bk-bg); color:var(--bk-text); border:1px solid var(--bk-border); border-radius:6px}
+button {cursor:pointer; background:var(--bk-primary); color:var(--bk-on-primary); border:0; border-radius:999px; font-weight:600}
+button:disabled {opacity:.45; cursor:default} :focus-visible {outline:3px solid var(--bk-accent); outline-offset:3px}
+label {display:inline-block} pre {font-family:var(--bk-font-mono); white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bk-surface); color:var(--bk-on-surface); border:1px solid var(--bk-border); border-radius:12px; padding:1rem; max-height:28rem; overflow:auto}
+#status {border-left:4px solid var(--bk-primary); padding:.7rem} input {max-width:90%}
+@media(max-width:480px) {header {display:block} main {margin:1rem auto} button {min-height:44px}}

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heti wallet</title><link rel="icon" href="/static/brand/trustmark.svg"><link rel="stylesheet" href="/static/wallet.css"><script type="module" src="/static/wallet.js"></script></head>
+<body><main>
+<header><img id="brand-logo" src="/static/brand/logo.svg" alt="Bakobo"><h1 id="brand-name">Heti wallet</h1></header><p>A local wallet. Review what you share before presenting it.</p>
+<p id="status" role="status">Enter the pairing code printed by your holder service.</p>
+<form id="pair"><label>Pairing code <input id="code" autocomplete="off" required type="password"></label><button>Pair wallet</button></form>
+<section id="wallet" hidden>
+<h2>Holder</h2><button id="identity">Create holder identity</button><pre id="identity-result"></pre>
+<label>Presentation registries <input id="count" type="number" min="1" max="10" value="3"></label><button id="registries">Create registries</button>
+<h2>Inbox</h2><label>Grant file <input id="grant" type="file"></label><button id="receive">Receive grant</button><div id="inbox"></div>
+<h2>Credentials</h2><button id="refresh">Refresh wallet</button><div id="credentials"></div>
+<section id="detail-panel" hidden><h2>Credential blocks</h2><div id="blocks"></div><details><summary>Credential data</summary><pre id="detail"></pre></details><button id="recheck">Recheck credential</button>
+<h2>Disclosure</h2><label>Level <select id="level"><option value="compact">Compact</option><option value="over-21">Over-21 flag only</option><option value="photo-without-birthdate">Photo without birthdate</option></select></label>
+<label>Verifier AID <input id="recipient" autocomplete="off"></label><button id="preview">Preview disclosure</button>
+<p>These are the exact grant bytes that Present will return. Preview sends nothing to the verifier.</p><pre id="preview-bytes"></pre><button id="present" disabled>Present</button><pre id="presented-bytes"></pre>
+</section></section></main></body></html>

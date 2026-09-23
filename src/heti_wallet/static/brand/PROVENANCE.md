@@ -1,0 +1,1 @@
+Bakobo brand assets copied from ../brand at d8eb85648388e5cea76fcd7854ba061c7275e667. Fonts retain their SIL Open Font License files. Palette from css/tokens.css; logos from assets/named-logo-outlined.svg and assets/trustmark.svg.
