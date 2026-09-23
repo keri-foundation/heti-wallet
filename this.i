@@ -1,0 +1,28 @@
+Keep holder secrets local while demonstrating graduated disclosure = goal:
+  id: lya3d7xy
+  why: >
+    A same-origin local wallet makes the SEDI Summit demonstration inspectable without an extension installation. The browser controls a lockbox service but never receives holder signing keys; edge-free fixtures isolate this slice from unfinished edge verification.
+Compose pinned heti through Python 3.14 Falcon and uv = decision:
+  id: nls3fns3
+  why: >
+    Reuse heti lockbox exclusivity and credential verification rather than reproduce KERI. Pin the current committed library while M0 proceeds elsewhere. Bind only 127.0.0.1; use pytest and pytest-cov with 100 percent branch coverage and Playwright cold-start checks.
+Pair one process-lifetime controller with a terminal secret = decision:
+  id: zo63aclz
+  why: >
+    A random 256-bit one-use code printed at startup authorizes one non-extractable fiki browser key. Pairing consumes the code atomically and refuses replacement; restart requires new pairing. Host allowlisting applies even to pairing and static assets. Require JSON and same-origin Origin when supplied, bound input before parsing, and never log the code in request URLs. This avoids a persistent browser authority recovery protocol for the demo.
+Authenticate every API request with plain RFC 9421 = decision:
+  id: gmpwnlzf
+  why: >
+    Require method authority raw path query and Content-Digest for nonempty bodies, pinned to the paired key with 60-second freshness. No CORS. Replay within that window is accepted for this demo as specified; bounded request bodies and generic named failures prevent attacker text or key material in errors.
+Expose holder verbs under /v1/holder = decision:
+  id: lyo5qlch
+  why: >
+    Identity creation, registries, an in-memory bounded inbox, admit or spurn, held credentials, block detail and fresh recheck compose public heti verbs. One lockbox owner serves all requests; witnessless facets are explicit demo mode. External evidence transport remains heti configuration, never a fabricated verification result.
+Freeze exact grant bytes at preview = decision:
+  id: scscx5pd
+  why: >
+    A preview includes recipient and disclosure level and creates the signed grant once. Present consumes an opaque preview token and returns exactly those bytes, avoiding IPEX timestamps changing between preview and presentation. Nothing is sent to a verifier by preview. Compact withholds claims; over-21 exposes only the age claim; photo-without-birthdate exposes only the photo claim. Incompatible credentials fail closed. Bounded expiring previews prevent unbounded memory.
+Use a plain same-origin page with vendored fiki JavaScript = decision:
+  id: vlqzwmxj
+  why: >
+    Vendoring the pinned dependency avoids a CDN and build step. The page generates a non-extractable process-session key, signs every API fetch, renders untrusted text with textContent, and requires preview before present. Browser refresh requires service restart to pair again, an accepted demo limitation rather than persisted authority.
