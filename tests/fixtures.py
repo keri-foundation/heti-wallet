@@ -1,15 +1,25 @@
 """Real edge-free issuance and an HTTP KEL source for isolated verifier stores."""
 from contextlib import asynccontextmanager, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
 
 from heti.anchored import produce
-from keri.core import scheming
+from keri.core import Diger, scheming
 
 VALUES = {'givenName': 'Sam-private-given', 'familyName': 'Smith-private-family',
           'birthDate': '1990-02-03', 'facialImageProof': 'photo-private-proof'}
 PASSCODE = '0123456789abcdefghijk'
+AGE_AS_OF = '2026-07-14'
+AGE_THRESHOLDS = {'ageOver13': True, 'ageOver16': True, 'ageOver18': True,
+                  'ageOver21': True, 'ageOver55': False, 'ageOver65': False}
+CORE_SCHEMA_SAID = 'ED7zRxzpuvv89c6jDwgyBNOoW06Ut0wm_8jJQRqKYv_5'
+
+
+def published_schema(name):
+    """Exact JSON bytes vendored from bakobo/schema sedi-m1; see data/PROVENANCE.md."""
+    return (Path(__file__).parent / 'data' / f'{name}.schema.json').read_bytes()
 
 
 def identity_schema():
@@ -24,8 +34,7 @@ def identity_schema():
 
 
 def age_schema():
-    return scheming.Schemer(sed={'$id': '', 'type': 'object', 'properties': {
-        'A': {'type': 'array'}}, 'required': ['A']}).raw
+    return published_schema('sedi-age')
 
 
 @asynccontextmanager
@@ -45,8 +54,14 @@ async def wallet_fixture(path):
         verifier_box.learn_schema(raw=age_raw)
         identity = await registry.issue(schema=identity_id, attributes={
             key: {'value': value} for key, value in VALUES.items()}, issuee=wallet.facet.aid)
-        age = await registry.issue(schema=age_id, aggregate=[{'over21': True}, {'secret': 'age-private-secret'}],
-                                   issuee=wallet.facet.aid)
+        # Pinned heti does not walk E1E edges. This deliberately orphaned far SAID
+        # prevents the test from mislabeling the demo identity as published Core.
+        unverified_core_said = Diger(ser=b'unverified-sedi-core-fixture').qb64
+        age = await registry.issue(schema=age_id,
+            aggregate=[{'asOf': AGE_AS_OF}, *({name: value} for name, value in AGE_THRESHOLDS.items())],
+            issuee=wallet.facet.aid,
+            edge={'identity': {'n': unverified_core_said, 's': CORE_SCHEMA_SAID, 'o': 'E1E'}},
+            rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
         kels = {issuer.aid: issuer, wallet.facet.aid: wallet.facet}
 
         class Handler(BaseHTTPRequestHandler):
@@ -67,6 +82,7 @@ async def wallet_fixture(path):
                 await verifier_box.add_other(oobi=f'http://127.0.0.1:{server.server_port}/oobi/{aid}/controller')
             yield SimpleNamespace(wallet=wallet, box=box, issuer=issuer, registry=registry,
                 identity=identity, age=age, verifier=verifier, verifier_box=verifier_box,
+                unverified_core_said=unverified_core_said,
                 grants=[issuer.grant(issuance=item, recipient=wallet.facet.aid) for item in (identity, age)])
         finally:
             server.shutdown()

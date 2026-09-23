@@ -5,7 +5,7 @@ import secrets
 import time
 
 from heti.anchored import produce
-from keri.core import Counter, Diger, Prefixer, serdering
+from keri.core import Counter, Diger, Noncer, Prefixer, serdering
 from keri.kering import KeriError, Version
 
 from .errors import WalletError
@@ -26,11 +26,31 @@ PHOTO_MISSING = 'e.input.range.disclosure-photo.f'
 CLAIMS_UNSUPPORTED = 'e.input.range.disclosure-claims.f'
 AGE_MISSING = 'e.input.range.disclosure-age.f'
 INCOMPATIBLE = 'e.input.range.disclosure-level.f'
+SCHEMA_UNSUPPORTED = 'e.input.range.disclosure-schema.f'
+CORE_PHOTO_UNAVAILABLE = 'e.state.unsupported.core-photo-disclosure.f'
 PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
 PREVIEW_MISSING = 'e.state.missing.disclosure-preview.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
+AGE_SCHEMA = 'EFxTYHyCerqMSJthl17hGxZhcRz1lEP5cWtRZ-hsZh85'
+CORE_SCHEMA = 'ED7zRxzpuvv89c6jDwgyBNOoW06Ut0wm_8jJQRqKYv_5'
+DEMO_IDENTITY_SCHEMA = 'EJpYQnX52pXO1j6jdDpfDjQqPbS9TNgRdbjjMOu4L-3A'
+AGE_CLAIMS = ('asOf', 'ageOver13', 'ageOver16', 'ageOver18', 'ageOver21', 'ageOver55', 'ageOver65')
+CORE_CLAIMS = ('givenName', 'middleName', 'familyName', 'birthDate', 'facialImageProof',
+               'legalPresenceStatus', 'issuedDate', 'expirationDate')
+DISCLOSURE_POLICIES = {
+    AGE_SCHEMA: {'section': 'A', 'claims': AGE_CLAIMS,
+                 'levels': {'compact': (), 'over-21': ('ageOver21',)},
+                 'edge': ('identity', 'E1E')},
+    CORE_SCHEMA: {'section': 'a', 'claims': CORE_CLAIMS,
+                  'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',)},
+                  'edge': ('utahAgent', 'I2I')},
+    DEMO_IDENTITY_SCHEMA: {'section': 'a', 'claims': ('givenName', 'familyName',
+                            'birthDate', 'facialImageProof'),
+                           'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',)},
+                           'edge': None},
+}
 
 
 def _sad(acdc):
@@ -46,6 +66,15 @@ def _withheld(value):
         return False
 
 
+def _nonce(value):
+    if not isinstance(value, str):
+        return False
+    try:
+        return Noncer(qb64=value).qb64 == value
+    except (KeriError, ValueError):
+        return False
+
+
 def _blocks(sad):
     # ~24p7 — retire this reader when heti exposes aggregate blocks.
     if 'A' in sad:
@@ -56,6 +85,79 @@ def _blocks(sad):
         return [{'name': 'a', 'value': section, 'withheld': True}]
     return [{'name': name, 'value': value, 'withheld': _withheld(value)}
             for name, value in section.items() if name not in ENVELOPE]
+
+
+def _disclosure_args(schema, sad, level):
+    """Select a verified schema's exact disclosure blocks, without signing anything."""
+    policy = DISCLOSURE_POLICIES.get(schema)
+    if policy is None:
+        raise WalletError(SCHEMA_UNSUPPORTED, 'This credential schema has no disclosure policy.')
+    selected = policy['levels'].get(level)
+    if selected is None:
+        raise WalletError(INCOMPATIBLE, 'The disclosure level is incompatible with this credential.')
+    # ~35gi — the published Core schema cannot validate compacted nested claims yet.
+    if schema == CORE_SCHEMA and level == 'photo-without-birthdate':
+        raise WalletError(CORE_PHOTO_UNAVAILABLE,
+                          'The published SEDI Core schema cannot validate a photo-only disclosure yet.')
+
+    edge_policy = policy['edge']
+    if edge_policy is None:
+        if sad.get('e') or sad.get('r'):
+            raise WalletError(SECTIONS_UNSUPPORTED, 'This demo identity policy does not disclose edges or rules.')
+    else:
+        edge = sad.get('e')
+        if not isinstance(edge, dict) or set(edge) != {'d', 'u', edge_policy[0]}:
+            raise WalletError(SECTIONS_UNSUPPORTED, 'The credential edge does not match its disclosure policy.')
+        link = edge[edge_policy[0]]
+        if (not isinstance(link, dict) or set(link) != {'d', 'u', 'n', 's', 'o'}
+                or link['o'] != edge_policy[1]
+                or not _withheld(edge['d']) or not _nonce(edge['u'])
+                or not all(_withheld(link[key]) for key in ('d', 'n', 's'))
+                or not _nonce(link['u'])):
+            raise WalletError(SECTIONS_UNSUPPORTED, 'The credential edge does not match its disclosure policy.')
+        if schema == AGE_SCHEMA and link['s'] != CORE_SCHEMA:
+            raise WalletError(SECTIONS_UNSUPPORTED, 'The age identity edge must name the SEDI Core schema.')
+        if not _withheld(sad.get('r')):
+            raise WalletError(SECTIONS_UNSUPPORTED, 'The credential rules must be compact before disclosure.')
+
+    if policy['section'] == 'A':
+        section = sad.get('A')
+        if not isinstance(section, list) or len(section) != len(policy['claims']) + 2 or not isinstance(section[0], str):
+            raise WalletError(AGE_MISSING, 'The age credential does not contain the expected aggregate blocks.')
+        issuee = section[1]
+        if not isinstance(issuee, dict) or set(issuee) != {'d', 'u', 'i'}:
+            raise WalletError(ISSUEE_UNSUPPORTED, 'The aggregate issuee block contains unsupported claims.')
+        indices = {}
+        for index, block in enumerate(section[2:], 2):
+            if not isinstance(block, dict) or len(block) != 3 or not {'d', 'u'} <= set(block):
+                raise WalletError(AGE_MISSING, 'The age credential has an unexpected aggregate block.')
+            claim = next(iter(set(block) - {'d', 'u'}))
+            value = block[claim]
+            if (claim not in policy['claims'] or claim in indices
+                    or (claim == 'asOf' and not isinstance(value, str))
+                    or (claim != 'asOf' and type(value) is not bool)):
+                raise WalletError(AGE_MISSING, 'The age credential has an unexpected aggregate block.')
+            indices[claim] = index
+        return {'reveal': [indices[claim] for claim in selected]}
+
+    section = sad.get('a')
+    required_envelope = {'d', 'u', 'i'}
+    if not isinstance(section, dict) or not required_envelope <= set(section):
+        raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has no supported attribute section.')
+    optional_envelope = {'rd'} if schema == CORE_SCHEMA else set()
+    names = set(section) - required_envelope - optional_envelope
+    if names != set(policy['claims']):
+        raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has unexpected claim blocks.')
+    if 'rd' in section and not _withheld(section['rd']):
+        raise WalletError(CLAIMS_UNSUPPORTED, 'The presentation registry identifier is malformed.')
+    for name in names:
+        block = section[name]
+        if not isinstance(block, dict) or set(block) != {'d', 'u', 'value'} or not isinstance(block['value'], str):
+            code = PHOTO_MISSING if name == 'facialImageProof' else CLAIMS_UNSUPPORTED
+            raise WalletError(code, 'The identity credential has an unsupported claim block.')
+    if selected:
+        return {'conceal': [f'a/{name}' for name in policy['claims'] if name not in selected]}
+    return {'conceal': ['a']}
 
 
 class Holder:
@@ -164,30 +266,8 @@ class Holder:
         if canonical != recipient:
             raise WalletError(RECIPIENT_INVALID, 'A verifier AID is required.')
         sad = _sad(entry.acdc)
-        if sad.get('e') or sad.get('r'):
-            raise WalletError(SECTIONS_UNSUPPORTED, 'This slice supports credentials without edges or rules.')
-        if 'A' in sad and set(sad['A'][1]) != {'d', 'u', 'i'}:
-            raise WalletError(ISSUEE_UNSUPPORTED, 'The aggregate issuee block contains unsupported claims.')
-        if level == 'compact':
-            reduced = produce.disclose(acdc=entry.acdc, **({'conceal': ['a']} if 'a' in sad else {}))
-        elif level == 'photo-without-birthdate' and isinstance(sad.get('a'), dict):
-            section = sad['a']
-            photo = section.get('facialImageProof')
-            if not isinstance(photo, dict) or set(photo) != {'d', 'u', 'value'} or not isinstance(photo['value'], str):
-                raise WalletError(PHOTO_MISSING, 'This credential has no disclosable photo block.')
-            names = [name for name in section if name not in ENVELOPE | {'facialImageProof'}]
-            if not names or any(not isinstance(section[name], dict) for name in names):
-                raise WalletError(CLAIMS_UNSUPPORTED, 'This credential cannot safely conceal its other claims.')
-            reduced = produce.disclose(acdc=entry.acdc, conceal=[f'a/{name}' for name in names])
-        elif level == 'over-21' and 'A' in sad:
-            indices = [index for index, block in enumerate(sad['A'])
-                       if isinstance(block, dict) and set(block) == {'d', 'u', 'over21'}
-                       and type(block['over21']) is bool]
-            if len(indices) != 1:
-                raise WalletError(AGE_MISSING, 'This credential has no unambiguous over-21 block.')
-            reduced = produce.disclose(acdc=entry.acdc, reveal=indices)
-        else:
-            raise WalletError(INCOMPATIBLE, 'The disclosure level is incompatible with this credential.')
+        reduced = produce.disclose(acdc=entry.acdc,
+                                   **_disclosure_args(entry.schema, sad, level))
         self._prune()
         if len(self._previews) >= 32:
             raise WalletError(PREVIEWS_FULL, 'There are too many pending previews. Present one or wait.', status=409)
