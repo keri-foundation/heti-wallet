@@ -1,7 +1,7 @@
 Keep holder secrets local while demonstrating graduated disclosure = goal:
   id: lya3d7xy
   why: >
-    A same-origin local wallet makes the SEDI Summit demonstration inspectable without an extension installation. The browser controls a lockbox service but never receives holder signing keys; edge-free fixtures isolate this slice from unfinished edge verification.
+    A same-origin local wallet makes the SEDI Summit demonstration inspectable without an extension installation. The browser controls a lockbox service but never receives holder signing keys. Disclosure policy can use published SEDI schemas while edge-chain verification remains limited by the pinned heti version.
 Compose pinned heti through Python 3.14 Falcon and uv = decision:
   id: nls3fns3
   why: >
@@ -41,3 +41,8 @@ Reachable holder OOBI through explicitly designated witnesses = decision:
   id: qkomzrc2
   why: >
     A verifier needs public KEL evidence before it can trust a holder grant, while the local control API must keep its signed-request boundary. Accept witness OOBIs only from explicit CLI configuration, require an explicit receipt threshold, resolve each witness through heti before minting, and return only the OOBIs heti derives from the witnessed facet. Keep --witnessless as the explicit laboratory mode and return an empty OOBI list there. Refuse a stored wallet facet whose witness posture differs from the declared startup posture; a later CLI flag must not silently change an identifier whose witness set was sealed at inception. This trades the simplicity of witnessless setup for a real external evidence source when the demo needs an OOBI.
+
+Bind disclosure levels to published schema SAIDs and exact claim shapes = decision:
+  id: bfc5hjtd
+  why: >
+    A level name by itself cannot authorize disclosure from an arbitrary credential: an unknown schema or an unexpected block can turn a promise of one claim into a full or misleading presentation. Pin explicit level-to-block policies to the published SEDI Core and Age schema SAIDs, check every expected block and required envelope before signing, and refuse schemas or layouts that do not match. The age policy locates ageOver21 by its typed block rather than a fixed aggregate index, then reveals only that block; heti necessarily reveals the issuee binding, while asOf and the other thresholds remain blinded. The Core photo policy leaves only facialImageProof visible among attribute claims. Both published schemas require edge and rule sections, so accept only their expected, bounded protocol metadata and do not describe those identifiers as anonymous. Pinned heti cannot verify the Core profile's I2I edge yet; retain an honest policy-level test of the published Core shape and wait for the announced substrate merge before claiming end-to-end Core admission. This trades generic disclosure for an auditable allowlist with a known edge-verification limit.
