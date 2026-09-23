@@ -1,6 +1,6 @@
 # Local holder API
 
-Run the CLI documented in the README. The service owns the lockbox exclusively and listens on IPv4 loopback only. This slice explicitly uses witnessless identities. It returns no invented OOBI: a new witnessless holder has no introducer or witness URL. See [upstream requests](heti-requests.md) before integrating a real issuer/verifier.
+Run the CLI documented in the README. The service owns the lockbox exclusively and listens on IPv4 loopback only. With `--witnessless`, a new holder has no introducer or witness URL and returns an empty `oobis` array. With explicit `--witness` OOBIs and `--toad`, the holder learns those witnesses before minting and returns only the OOBIs heti derives from its witnessed facet. A separate lockbox resolves one of these OOBIs through a real witness in the integration test. The wallet's dynamic API still requires the paired controller's signature.
 
 ## Pairing and authentication
 
@@ -16,7 +16,7 @@ Every route below begins with `/v1/holder`. JSON request bodies require `Content
 
 | Method/path | Input | Output |
 | --- | --- | --- |
-| POST `/identity` | `{}` | Holder `aid` and `oobis` array; restores or creates the wallet facet. |
+| POST `/identity` | `{}` | Holder `aid` and `oobis` array; restores or creates the wallet facet using the startup witness posture. |
 | POST `/registries` | `{"count":1}` (1–16) | Presentation registry SAIDs. |
 | POST `/inbox` | Raw grant bytes, 1 byte–1 MiB | Opaque inbox `id`. |
 | GET `/inbox` | None | Inbox IDs and byte sizes. |

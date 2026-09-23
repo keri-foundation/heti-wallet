@@ -285,3 +285,76 @@ async def test_concurrent_inbox_decisions_produce_exactly_one_receipt(tmp_path, 
         assert isinstance(second, WalletError)
         assert second.code == INBOX_MISSING
         assert len(calls) == 1
+
+
+async def test_explicit_witness_oobis_are_resolved_before_minting():
+    from types import SimpleNamespace
+    witness_url = 'http://127.0.0.1:1234/oobi/Bwitness/controller'
+    witness_aid = 'B' + 'A' * 43
+    calls = []
+    facet = SimpleNamespace(aid='E' + 'A' * 43, oobis=('http://witness/oobi/holder/witness/w',))
+    class Box:
+        def facets(self):
+            return ()
+        async def learn_witness(self, *, oobi):
+            calls.append(('learn', oobi))
+            return witness_aid
+        async def mint(self, **kwargs):
+            calls.append(('mint', kwargs))
+            return facet
+    wallet = Holder(Box(), witness_oobis=(witness_url,), toad=1)
+    identity = await wallet.identity()
+    assert calls == [('learn', witness_url), ('mint', {'witnesses': (witness_aid,), 'toad': 1, 'alias': 'wallet-holder'})]
+    assert identity == {'aid': facet.aid, 'oobis': list(facet.oobis)}
+
+
+async def test_restored_facet_refuses_different_witness_posture(tmp_path):
+    from heti_wallet.errors import WalletError
+    async with wallet_fixture(tmp_path) as f:
+        other = Holder(f.box, witness_oobis=('http://127.0.0.1:1234/oobi/Bwitness/controller',), toad=1)
+        with pytest.raises(WalletError) as error:
+            await other.identity()
+        assert error.value.code == 'e.state.conflict.holder-witnesses.f'
+        assert other.facet is None
+
+
+@pytest.mark.parametrize('stored_witnesses,stored_toad,receipts,expected_code', [
+    (('Bother',), 1, 1, 'e.state.conflict.holder-witnesses.f'),
+    (('Bwitness',), 2, 2, 'e.state.conflict.holder-witnesses.f'),
+    (('Bwitness',), 1, 0, 'e.state.pending.holder-witness-receipts.r'),
+    (('Bwitness',), 1, 1, None),
+])
+async def test_restored_witnessed_facet_checks_configuration_and_receipts(
+        monkeypatch, stored_witnesses, stored_toad, receipts, expected_code):
+    from types import SimpleNamespace
+    from heti_wallet.errors import WalletError
+    from heti_wallet import holder
+    calls = []
+    class OwnFacet:
+        alias = 'wallet-holder'
+        aid = 'Eholder'
+        oobis = ('http://witness/oobi/holder/witness/w',)
+        key_state = SimpleNamespace(witnesses=stored_witnesses,
+                                    witness_threshold=stored_toad)
+        async def publish(self):
+            calls.append('publish')
+            return receipts
+    facet = OwnFacet()
+    class Box:
+        def facets(self):
+            return (facet,)
+        async def learn_witness(self, *, oobi):
+            calls.append(('learn', oobi))
+            return 'Bwitness'
+    monkeypatch.setattr(holder.produce, 'OwnFacet', OwnFacet)
+    wallet = Holder(Box(), witness_oobis=('http://127.0.0.1/oobi/Bwitness/controller',), toad=1)
+    if expected_code:
+        with pytest.raises(WalletError) as error:
+            await wallet.identity()
+        assert error.value.code == expected_code
+        assert wallet.facet is None
+    else:
+        assert await wallet.identity() == {'aid': facet.aid, 'oobis': list(facet.oobis)}
+        assert wallet.facet is facet
+    assert calls == [('learn', 'http://127.0.0.1/oobi/Bwitness/controller')] + (
+        ['publish'] if stored_witnesses == ('Bwitness',) and stored_toad == 1 else [])

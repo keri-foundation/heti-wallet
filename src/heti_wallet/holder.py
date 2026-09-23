@@ -11,6 +11,8 @@ from keri.kering import KeriError, Version
 from .errors import WalletError
 
 IDENTITY_MISSING = 'e.state.missing.holder-identity.f'
+WITNESS_CONFLICT = 'e.state.conflict.holder-witnesses.f'
+WITNESS_PENDING = 'e.state.pending.holder-witness-receipts.r'
 REGISTRY_COUNT = 'e.input.range.registry-count.f'
 GRANT_SIZE = 'e.input.range.received-grant.f'
 INBOX_FULL = 'e.self.resource.grant-inbox.r'
@@ -59,8 +61,10 @@ def _blocks(sad):
 class Holder:
     """One holder facet and process-lifetime inbox and frozen disclosure previews."""
 
-    def __init__(self, lockbox):
+    def __init__(self, lockbox, *, witness_oobis=(), toad=0):
         self.lockbox = lockbox
+        self.witness_oobis = tuple(witness_oobis)
+        self.toad = toad
         self.facet = None
         self._operation_lock = asyncio.Lock()
         self._inbox = {}
@@ -70,9 +74,19 @@ class Holder:
         async with self._operation_lock:
             if self.facet is None:
                 found = [facet for facet in self.lockbox.facets() if isinstance(facet, produce.OwnFacet) and facet.alias == 'wallet-holder']
-                self.facet = found[0] if found else await self.lockbox.mint(
-                    witnesses=(), toad=0, alias='wallet-holder')
-            # ~5lhs — witnessless demo facets have no reachable OOBI.
+                if found and bool(found[0].key_state.witnesses) != bool(self.witness_oobis):
+                    raise WalletError(WITNESS_CONFLICT, 'The stored holder has a different witness posture.', status=409)
+                witnesses = tuple([await self.lockbox.learn_witness(oobi=oobi) for oobi in self.witness_oobis])
+                if found:
+                    state = found[0].key_state
+                    if tuple(state.witnesses) != witnesses or state.witness_threshold != self.toad:
+                        raise WalletError(WITNESS_CONFLICT, 'The stored holder has different witnesses or a different receipt threshold.', status=409)
+                    if witnesses and await found[0].publish() < self.toad:
+                        raise WalletError(WITNESS_PENDING, 'The holder is waiting for witness receipts. Retrying may help.', status=409)
+                    self.facet = found[0]
+                else:
+                    self.facet = await self.lockbox.mint(
+                        witnesses=witnesses, toad=self.toad, alias='wallet-holder')
             return {'aid': self.facet.aid, 'oobis': list(self.facet.oobis)}
 
     def _ready(self):

@@ -21,7 +21,16 @@ Create a new demo lockbox in an existing parent directory:
 uv run heti-wallet --lockbox ./demo-wallet --create --witnessless
 ```
 
-The terminal prompts for the lockbox passcode. For automation, provide `HETI_WALLET_PASSCODE` through your environment's secret mechanism. On later starts omit `--create`. Keep the passcode: it protects the holder's keys. `--witnessless` explicitly selects the demonstration's evidence policy. The lockbox remains exclusively held until shutdown.
+The terminal prompts for the lockbox passcode. For automation, provide `HETI_WALLET_PASSCODE` through your environment's secret mechanism. On later starts omit `--create`. Keep the passcode: it protects the holder's keys. `--witnessless` explicitly selects the local-only evidence policy; its identity response has an empty `oobis` array. The lockbox remains exclusively held until shutdown.
+
+To give a separate verifier a reachable holder OOBI, start with one or more existing witness OOBIs and an explicit receipt threshold:
+
+```sh
+uv run heti-wallet --lockbox ./demo-wallet --create \
+  --witness 'http://witness.example/oobi/<witness-aid>/controller' --toad 1
+```
+
+Repeat `--witness` to designate more witnesses; `--toad` must be between 1 and the number of witnesses. The CLI resolves each witness before minting, waits for the threshold of receipts, and returns heti's witness OOBIs. The verifier must be able to reach the witness URL. A stored holder cannot be restarted with a different witness set or threshold; use the same configuration on later starts. The signed local API remains on loopback.
 
 Open the printed local URL and enter the one-time pairing code. The code authorizes one browser controller for this service process. After refreshing or closing that page, restart the service to pair again. Use `--port 8433` to choose a different local port.
 

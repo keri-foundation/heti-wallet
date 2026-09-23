@@ -3,8 +3,10 @@ import argparse
 import getpass
 import json
 import os
+import re
 import secrets
 import sys
+from urllib.parse import urlsplit
 
 import uvicorn
 from heti.anchored.produce import Lockbox
@@ -21,20 +23,40 @@ BRANDING_ERROR = "e.input.format.wallet-branding-file.f"
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, --witnessless, and a port from 1 to 65535. Correct the arguments before retrying.\n")
+        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, and a port from 1 to 65535. Correct the arguments before retrying.\n")
 
 
 def main(argv=None):
     """Hold one lockbox open until the single loopback server stops."""
-    parser = _Parser(description="Run the local witnessless demonstration wallet.")
+    parser = _Parser(description="Run the local demonstration wallet.")
     parser.add_argument("--lockbox", required=True)
     parser.add_argument("--create", action="store_true")
-    parser.add_argument("--witnessless", required=True, action="store_true")
+    parser.add_argument("--witnessless", action="store_true")
+    parser.add_argument("--witness", action="append", default=[])
+    parser.add_argument("--toad", type=int)
     parser.add_argument("--port", type=int, default=7433)
     parser.add_argument("--branding")
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535:
         parser.error("port")
+    if args.witnessless:
+        if args.witness or args.toad is not None:
+            parser.error("witness posture")
+    elif not args.witness or args.toad is None or not 1 <= args.toad <= len(args.witness) <= 16:
+        parser.error("witness posture")
+    for oobi in args.witness:
+        if len(oobi) > 2048:
+            parser.error("witness OOBI")
+        if any(ord(char) <= 32 or ord(char) == 127 for char in oobi):
+            parser.error("witness OOBI")
+        try:
+            address = urlsplit(oobi)
+        except ValueError:
+            parser.error("witness OOBI")
+        if (address.scheme not in ("http", "https") or not address.netloc
+                or address.username or address.password or address.query or address.fragment
+                or re.fullmatch(r"/oobi/[^/]+/controller", address.path) is None):
+            parser.error("witness OOBI")
     try:
         branding = None
         if args.branding:
@@ -55,7 +77,8 @@ def main(argv=None):
         open_box = Lockbox.create if args.create else Lockbox.open
         with open_box(path=args.lockbox, passcode=passcode) as box:
             code = secrets.token_urlsafe(32)
-            app = create_app(Holder(box), port=args.port, pairing_code=code, branding=branding)
+            holder = Holder(box) if args.witnessless else Holder(box, witness_oobis=tuple(args.witness), toad=args.toad)
+            app = create_app(holder, port=args.port, pairing_code=code, branding=branding)
             print(f"Wallet: http://127.0.0.1:{args.port}\nPairing code: {code}", flush=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical")
     except (BakoboError, WalletError) as error:

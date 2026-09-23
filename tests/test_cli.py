@@ -104,3 +104,49 @@ def test_server_failure_closes_lockbox(tmp_path, monkeypatch, capsys):
     assert cli.main(["--lockbox", str(tmp_path / "wallet"), "--create", "--witnessless"]) == 1
     assert seen[0].closed
     assert "private-sentinel" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [
+    ["--lockbox", "x", "--witness", "http://127.0.0.1:1234/oobi/Btest/controller"],
+    ["--lockbox", "x", "--witness", "http://127.0.0.1:1234/oobi/Btest/controller", "--toad", "0"],
+    ["--lockbox", "x", "--witnessless", "--toad", "1"],
+    ["--lockbox", "x", "--witnessless", "--witness", "http://127.0.0.1:1234/oobi/Btest/controller"],
+])
+def test_witness_posture_requires_explicit_consistent_threshold(args, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(args)
+    assert exc.value.code == 2
+    assert 'e.input.format.wallet-arguments.f' in capsys.readouterr().err
+
+
+def test_witness_mode_wires_oobis_and_threshold(tmp_path, monkeypatch):
+    witness_oobi = 'http://127.0.0.1:1234/oobi/Btest/controller'
+    monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
+    constructed = []
+    def make_holder(box, *, witness_oobis, toad):
+        constructed.append((witness_oobis, toad))
+        return box
+    monkeypatch.setattr(cli, 'Holder', make_holder)
+    monkeypatch.setattr(cli, 'create_app', Mock())
+    monkeypatch.setattr(cli.uvicorn, 'run', Mock())
+    assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witness', witness_oobi, '--toad', '1']) == 0
+    assert constructed == [((witness_oobi,), 1)]
+
+
+@pytest.mark.parametrize('oobi', [
+    'http://host/' + 'x' * 2049,
+    'ftp://host/oobi/Btest/controller',
+    'http:///oobi/Btest/controller',
+    'http://user:secret@host/oobi/Btest/controller',
+    'http://host/oobi/Btest/controller?secret=x',
+    'http://host/oobi/Btest/controller#secret',
+    'http://host/elsewhere',
+    'http://[invalid/oobi/Btest/controller',
+    'http://host/oobi/Btest/controller/extra',
+    'http://host/oobi/Btest/controller\n',
+])
+def test_bad_witness_oobi_is_refused_before_opening_lockbox(oobi, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main(['--lockbox', 'unused', '--witness', oobi, '--toad', '1'])
+    assert error.value.code == 2
+    assert 'secret' not in capsys.readouterr().err
