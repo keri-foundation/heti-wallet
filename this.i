@@ -68,3 +68,8 @@ Admit Core only through a bound and verified far chain = decision:
   id: vev5echm
   why: >
     When the upstream Core schema accepts compact nested claims and heti's IPEX grant binds each far credential and registry chain, update both published Core and Age SAIDs and admit Core through the public grant path with an issued Utah agent far node. A direct verify_acdc check alone cannot establish that the wallet actually held the credential, and an unbound side channel could pair a valid far node with the wrong signed grant. Keep the Core photo level refused until its disclosure policy and published schema are separately reviewed; issuance and admission do not by themselves authorize photo disclosure. If the wallet cannot retain far evidence for a later presentation, refuse that presentation instead of producing an unverifiable grant.
+
+Do not carry a full Core inside an Age disclosure = decision:
+  id: mlizdvrv
+  why: >
+    An Age over-21 or compact grant promises to withhold birth date, photo, and every other claim outside its selected threshold. Forwarding a retained far Core as a fully expanded IPEX attachment would expose those claims even if the near Age ACDC is reduced correctly. Omit far evidence from Age regrants and accept the resulting E1E edge only as explicitly unwalked under heti's existing semantics; never describe that grant as proving the linked Core chain. Carry far evidence for Core compact regrants because I2I admission otherwise refuses, and test that the far agency credential contains no withheld Core attributes.
