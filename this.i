@@ -31,3 +31,8 @@ Configurable Bakobo appearance = decision:
   id: w22lujn5
   why: >
     Use the brand repository logo, fonts and color tokens to fit the surrounding demonstration rather than invent a new identity. Operator-supplied bounded branding JSON may override the displayed name, same-origin logo path and allowlisted color tokens. Serve this public appearance configuration at /branding.json; it carries no authority or holder data.
+
+Explicit local service startup = decision:
+  id: l2uiszpy
+  why: >
+    Require --lockbox and --witnessless so the demo cannot silently choose an identity store or claim witnessed operation. --create explicitly provisions a new store; --port chooses the loopback port; --branding reads bounded public appearance JSON. Obtain the passcode from HETI_WALLET_PASSCODE or a terminal prompt, never a browser or command argument. Preserve named upstream failure codes while suppressing private exception details from public responses and logs. Unknown failures report an internal error, not an invented retry promise.
