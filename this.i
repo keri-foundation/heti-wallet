@@ -61,3 +61,8 @@ Core admission still lacks two upstream ports = tension:
   id: lfp64ito
   why: >
     The merged substrate verifies a supplied Utah agent far credential, but the published Core schema requires expanded nested claims while heti's issuer compacts them, so Core issuance refuses before anchoring. Independently, heti's IPEX admit API has no far argument or carried far evidence, so an I2I grant cannot become a held Core even if issuance is repaired. Keep a strict expected-failure wallet admission test and an executable I2I verification/refusal test; do not bypass schema validation or private IPEX storage to manufacture a passing admission. Ask the schema and heti owners to close both gaps before claiming the end-to-end path works.
+
+Admit Core only through a bound and verified far chain = decision:
+  id: vev5echm
+  why: >
+    When the upstream Core schema accepts compact nested claims and heti's IPEX grant binds each far credential and registry chain, update both published Core and Age SAIDs and admit Core through the public grant path with an issued Utah agent far node. A direct verify_acdc check alone cannot establish that the wallet actually held the credential, and an unbound side channel could pair a valid far node with the wrong signed grant. Keep the Core photo level refused until its disclosure policy and published schema are separately reviewed; issuance and admission do not by themselves authorize photo disclosure. If the wallet cannot retain far evidence for a later presentation, refuse that presentation instead of producing an unverifiable grant.
