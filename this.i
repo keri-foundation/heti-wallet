@@ -73,3 +73,8 @@ Do not carry a full Core inside an Age disclosure = decision:
   id: mlizdvrv
   why: >
     An Age over-21 or compact grant promises to withhold birth date, photo, and every other claim outside its selected threshold. Forwarding a retained far Core as a fully expanded IPEX attachment would expose those claims even if the near Age ACDC is reduced correctly. Omit far evidence from Age regrants and accept the resulting E1E edge only as explicitly unwalked under heti's existing semantics; never describe that grant as proving the linked Core chain. Carry far evidence for Core compact regrants because I2I admission otherwise refuses, and test that the far agency credential contains no withheld Core attributes.
+
+Limit Core compact far cargo to a flat agency proof = decision:
+  id: 4lpinaiy
+  why: >
+    A Core compact grant must carry its I2I far credential in full, so an arbitrary far credential could expose personal claims despite concealing Core's own attribute section. For this demonstration, allow that regrant only when the verified far bundle is one edge-free credential with a flat agency string and no other claim fields; refuse richer far credentials by name before signing. This accepts a deliberately narrow Utah-agent proof while a published agency schema and broader far-disclosure policy are unavailable. Admission still accepts a valid richer chain; the restriction applies to what the wallet promises under its compact disclosure level.
