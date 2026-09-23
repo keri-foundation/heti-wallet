@@ -36,3 +36,8 @@ Explicit local service startup = decision:
   id: l2uiszpy
   why: >
     Require --lockbox and --witnessless so the demo cannot silently choose an identity store or claim witnessed operation. --create explicitly provisions a new store; --port chooses the loopback port; --branding reads bounded public appearance JSON. Obtain the passcode from HETI_WALLET_PASSCODE or a terminal prompt, never a browser or command argument. Preserve named upstream failure codes while suppressing private exception details from public responses and logs. Unknown failures report an internal error, not an invented retry promise.
+
+Reachable holder OOBI through explicitly designated witnesses = decision:
+  id: qkomzrc2
+  why: >
+    A verifier needs public KEL evidence before it can trust a holder grant, while the local control API must keep its signed-request boundary. Accept witness OOBIs only from explicit CLI configuration, require an explicit receipt threshold, resolve each witness through heti before minting, and return only the OOBIs heti derives from the witnessed facet. Keep --witnessless as the explicit laboratory mode and return an empty OOBI list there. Refuse a stored wallet facet whose witness posture differs from the declared startup posture; a later CLI flag must not silently change an identifier whose witness set was sealed at inception. This trades the simplicity of witnessless setup for a real external evidence source when the demo needs an OOBI.
