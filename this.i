@@ -56,3 +56,8 @@ Pin the merged SEDI substrate and verify Core far evidence = decision:
   id: bihiuov3
   why: >
     Pin heti merge 4bbe6f05ef541f90f9e80dc8afcb522d68fdce19 because it ports the keripy IPEX grant change and implements I2I and NI2I far-edge verification. Prove the published SEDI Core against an issued stand-in Utah agent credential rather than an orphaned digest, and require the wallet's admission path to check that far evidence before claiming Core is held. The Core photo refusal is independent and remains until the published schema permits compact nested claims.
+
+Core admission still lacks two upstream ports = tension:
+  id: lfp64ito
+  why: >
+    The merged substrate verifies a supplied Utah agent far credential, but the published Core schema requires expanded nested claims while heti's issuer compacts them, so Core issuance refuses before anchoring. Independently, heti's IPEX admit API has no far argument or carried far evidence, so an I2I grant cannot become a held Core even if issuance is repaired. Keep a strict expected-failure wallet admission test and an executable I2I verification/refusal test; do not bypass schema validation or private IPEX storage to manufacture a passing admission. Ask the schema and heti owners to close both gaps before claiming the end-to-end path works.
