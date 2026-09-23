@@ -26,3 +26,8 @@ Use a plain same-origin page with vendored fiki JavaScript = decision:
   id: vlqzwmxj
   why: >
     Vendoring the pinned dependency avoids a CDN and build step. The page generates a non-extractable process-session key, signs every API fetch, renders untrusted text with textContent, and requires preview before present. Browser refresh requires service restart to pair again, an accepted demo limitation rather than persisted authority.
+
+Configurable Bakobo appearance = decision:
+  id: w22lujn5
+  why: >
+    Use the brand repository logo, fonts and color tokens to fit the surrounding demonstration rather than invent a new identity. Operator-supplied bounded branding JSON may override the displayed name, same-origin logo path and allowlisted color tokens. Serve this public appearance configuration at /branding.json; it carries no authority or holder data.
