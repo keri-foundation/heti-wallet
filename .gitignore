@@ -4,3 +4,10 @@
 # See dev/standards/repo-layout.md, "Rendered doc artifacts".
 docs/**/*.pdf
 docs/**/*.html
+
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
+.ignored/

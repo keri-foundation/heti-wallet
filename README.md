@@ -1,0 +1,34 @@
+[![CI](https://github.com/bakobo/heti-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/bakobo/heti-wallet/actions/workflows/ci.yml)
+[![Copilot Review Gate](https://github.com/bakobo/heti-wallet/actions/workflows/copilot-review-gate.yml/badge.svg)](https://github.com/bakobo/heti-wallet/actions/workflows/copilot-review-gate.yml)
+
+# heti-wallet
+
+A local browser wallet for the SEDI Summit demonstration. A Python holder service owns one heti lockbox and binds only to `127.0.0.1`; holder signing keys stay there. The same-origin browser pairs once using a terminal code and signs API requests with a non-extractable session key.
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and provide SSH access to the private `bakobo/heti` dependency. From a fresh clone:
+
+```sh
+nice -n 19 ionice -c 3 uv sync --frozen
+nice -n 19 ionice -c 3 uv run playwright install --with-deps chromium
+nice -n 19 ionice -c 3 uv run pytest
+```
+
+Python 3.14 is required. Tests enforce 100% Python branch coverage and exercise five independent browser starts. CI needs the Bakobo Dependency Reader App secret `DEP_READER_PRIVATE_KEY`, with read access to heti; repository tokens alone cannot fetch that private dependency.
+
+Create a new demo lockbox in an existing parent directory:
+
+```sh
+uv run heti-wallet --lockbox ./demo-wallet --create --witnessless
+```
+
+The terminal prompts for the lockbox passcode. For automation, provide `HETI_WALLET_PASSCODE` through your environment's secret mechanism. On later starts omit `--create`. Keep the passcode: it protects the holder's keys. `--witnessless` explicitly selects the demonstration's evidence policy. The lockbox remains exclusively held until shutdown.
+
+Open the printed local URL and enter the one-time pairing code. The code authorizes one browser controller for this service process. After refreshing or closing that page, restart the service to pair again. Use `--port 8433` to choose a different local port.
+
+The page supports holder creation, presentation registries, receiving and admitting or spurning grants, inspecting held credentials, fresh rechecks, and disclosure preview followed by presentation. A preview fixes the recipient and exact grant bytes; presenting consumes that preview. The demonstration supports edge-free credentials and compact, over-21, and photo-without-birthdate disclosure levels. Presentation returns grant bytes for delivery; this slice has no courier or imbu verifier integration.
+
+Branding defaults follow Bakobo's brand artifacts and are configurable with `--branding path/to/brand.json`. The optional JSON object accepts `name`, a local `/static/` `logo` path, and `colors`; configuration is bounded to 4 KiB and validated before serving. Color values use six-digit hex notation. For example, `{"name":"Demo wallet","colors":{"primary":"#ef8b57"}}` changes the title and primary color. Supported color tokens are `bg`, `surface`, `text`, `on-surface`, `muted`, `primary`, `on-primary`, `accent`, `strong`, and `border`. No CDN or frontend build is needed.
+
+The [API guide](docs/api.md) describes routes, authentication, disclosure metadata, and evidence freshness limits.
+
+Design decisions live in [this.i](this.i). Upstream limitations and next-slice requests are recorded in [docs/heti-requests.md](docs/heti-requests.md). Agents must not push; the orchestrator publishes reviewed commits.

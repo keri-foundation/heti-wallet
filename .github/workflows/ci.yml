@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Mint read-only private dependency token
+        id: dep-reader
+        uses: actions/create-github-app-token@v3.2.0
+        with:
+          client-id: Iv23liAQRlNEpCyR1RXt
+          private-key: ${{ secrets.DEP_READER_PRIVATE_KEY }}
+          owner: bakobo
+          repositories: heti
+          permission-contents: read
+      - name: Authenticate private git dependency
+        env:
+          TOKEN: ${{ steps.dep-reader.outputs.token }}
+        run: git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          python-version: '3.14'
+          enable-cache: true
+      - name: Install locked dependencies
+        run: nice -n 19 ionice -c 3 uv sync --frozen > /tmp/heti-wallet-sync.log 2>&1 || { tail -60 /tmp/heti-wallet-sync.log; exit 1; }
+      - name: Install browser
+        run: nice -n 19 ionice -c 3 uv run playwright install --with-deps chromium > /tmp/heti-wallet-browser-install.log 2>&1 || { tail -60 /tmp/heti-wallet-browser-install.log; exit 1; }
+      - name: Test with full branch coverage and five browser cold starts
+        run: nice -n 19 ionice -c 3 uv run pytest > /tmp/heti-wallet-test.log 2>&1; result=$?; tail -60 /tmp/heti-wallet-test.log; exit "$result"
