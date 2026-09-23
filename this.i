@@ -45,12 +45,13 @@ Reachable holder OOBI through explicitly designated witnesses = decision:
 Bind disclosure levels to published schema SAIDs and exact claim shapes = decision:
   id: bfc5hjtd
   why: >
-    A level name by itself cannot authorize disclosure from an arbitrary credential: an unknown schema or an unexpected block can turn a promise of one claim into a full or misleading presentation. Pin explicit level-to-block policies to the published SEDI Core and Age schema SAIDs, check every expected block and required envelope before signing, and refuse schemas or layouts that do not match. The age policy locates ageOver21 by its typed block rather than a fixed aggregate index and reveals only that block; asOf and the other thresholds remain blinded. The Core photo policy leaves only facialImageProof visible among attribute claims. Both published schemas require edge and rule sections, so accept only their expected, bounded protocol metadata and do not describe those identifiers as anonymous. Keep the first slice's edge-free identity fixture under its own explicit demo schema policy so the browser's photo path remains executable until the published Core schema supports selective disclosure; its SAID never authorizes any other schema.
+    A level name by itself cannot authorize disclosure from an arbitrary credential: an unknown schema or an unexpected block can turn a promise of one claim into a full or misleading presentation. Pin explicit level-to-block policies to the published SEDI Core and Age schema SAIDs, check every expected block and required envelope before signing, and refuse schemas or layouts that do not match. The age policy locates ageOver21 by its typed block rather than a fixed aggregate index and reveals only that block; asOf and the other thresholds remain blinded. The Core photo policy leaves only facialImageProof visible among attribute claims when enabled. Both published schemas require edge and rule sections, so accept only their expected, bounded protocol metadata and do not describe those identifiers as anonymous. Keep the first slice's edge-free identity fixture under its own explicit demo schema policy so the browser's photo path remains executable while the published Core photo level awaits a separate policy decision; its SAID never authorizes any other schema.
 
 Published Core blocks cannot currently be selectively disclosed = tension:
   id: ivpjcuir
+  stage-status: done
   why: >
-    The desired facialImageProof-only policy conflicts with the current published sedi-core schema: each nested attribute claim allows only an expanded object, while heti compacts a nested SAID block to a string during issuance and disclosure. A real Core issuance against that schema fails validation before anchoring, so a photo-only grant cannot honestly be claimed valid. Until the schema permits a compact SAID arm for each concealable claim, refuse the published Core photo level with a named error while retaining its intended selector in the policy for review. Continue using the explicitly allowlisted edge-free demo identity schema for the exercised browser photo flow. Do not bypass schema validation to make a green test.
+    The original published sedi-core schema required each nested claim to be an expanded object while heti compacted it to a SAID string, so issuance failed before anchoring. The revised Core schema permits both arms and resolves that structural conflict. Keep the Core photo level refused as separately instructed until its policy is reviewed; admission of a full Core is not authorization to reveal a photo. The edge-free demo identity schema still supports the browser photo flow under its own allowlist entry.
 
 Pin the merged SEDI substrate and verify Core far evidence = decision:
   id: bihiuov3
@@ -59,8 +60,9 @@ Pin the merged SEDI substrate and verify Core far evidence = decision:
 
 Core admission still lacks two upstream ports = tension:
   id: lfp64ito
+  stage-status: done
   why: >
-    The merged substrate verifies a supplied Utah agent far credential, but the published Core schema requires expanded nested claims while heti's issuer compacts them, so Core issuance refuses before anchoring. Independently, heti's IPEX admit API has no far argument or carried far evidence, so an I2I grant cannot become a held Core even if issuance is repaired. Keep a strict expected-failure wallet admission test and an executable I2I verification/refusal test; do not bypass schema validation or private IPEX storage to manufacture a passing admission. Ask the schema and heti owners to close both gaps before claiming the end-to-end path works.
+    At the merged substrate pin, the original Core schema rejected compact nested claims and IPEX had no far-evidence path, so direct I2I verification did not establish wallet admission. The revised schema and a grant that signs and carries the far credential and its registry chain resolve both gaps. Admit through the public IPEX ceremony and require a passing end-to-end test before claiming Core is held; do not bypass schema validation or private IPEX storage.
 
 Admit Core only through a bound and verified far chain = decision:
   id: vev5echm
