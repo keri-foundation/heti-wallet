@@ -28,13 +28,15 @@ AGE_MISSING = 'e.input.range.disclosure-age.f'
 INCOMPATIBLE = 'e.input.range.disclosure-level.f'
 SCHEMA_UNSUPPORTED = 'e.input.range.disclosure-schema.f'
 CORE_PHOTO_UNAVAILABLE = 'e.state.unsupported.core-photo-disclosure.f'
+FAR_EVIDENCE_MISSING = 'e.state.missing.disclosure-far-evidence.f'
+FAR_CLAIMS_UNSUPPORTED = 'e.input.range.disclosure-far-claims.f'
 PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
 PREVIEW_MISSING = 'e.state.missing.disclosure-preview.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
-AGE_SCHEMA = 'EFxTYHyCerqMSJthl17hGxZhcRz1lEP5cWtRZ-hsZh85'
-CORE_SCHEMA = 'ED7zRxzpuvv89c6jDwgyBNOoW06Ut0wm_8jJQRqKYv_5'
+AGE_SCHEMA = 'EOZgLvehWuTl_lOJjEX7sEqsif1jrk9f_H10_p85r65H'
+CORE_SCHEMA = 'ELNhZbCUiafPrMFnL2vRGEjylRu8zug-3M-goUft8bfh'
 DEMO_IDENTITY_SCHEMA = 'EJpYQnX52pXO1j6jdDpfDjQqPbS9TNgRdbjjMOu4L-3A'
 AGE_CLAIMS = ('asOf', 'ageOver13', 'ageOver16', 'ageOver18', 'ageOver21', 'ageOver55', 'ageOver65')
 CORE_CLAIMS = ('givenName', 'middleName', 'familyName', 'birthDate', 'facialImageProof',
@@ -75,6 +77,17 @@ def _nonce(value):
         return False
 
 
+def _flat_agency_far(far):
+    if len(far) != 1:
+        return False
+    sad = _sad(far[0][0])
+    section = sad.get('a')
+    return (set(sad) == {'v', 't', 'd', 'i', 'rd', 's', 'a'}
+            and isinstance(section, dict)
+            and set(section) == {'i', 'agency'}
+            and isinstance(section['agency'], str))
+
+
 def _blocks(sad):
     # ~24p7 — retire this reader when heti exposes aggregate blocks.
     if 'A' in sad:
@@ -95,10 +108,10 @@ def _disclosure_args(schema, sad, level):
     selected = policy['levels'].get(level)
     if selected is None:
         raise WalletError(INCOMPATIBLE, 'The disclosure level is incompatible with this credential.')
-    # ~35gi — the published Core schema cannot validate compacted nested claims yet.
+    # ~35gi — keep Core photo disclosure disabled until its policy is reviewed.
     if schema == CORE_SCHEMA and level == 'photo-without-birthdate':
         raise WalletError(CORE_PHOTO_UNAVAILABLE,
-                          'The published SEDI Core schema cannot validate a photo-only disclosure yet.')
+                          'Photo-only disclosure for SEDI Core is not enabled in this wallet yet.')
 
     edge_policy = policy['edge']
     if edge_policy is None:
@@ -171,6 +184,8 @@ class Holder:
         self._operation_lock = asyncio.Lock()
         self._inbox = {}
         self._previews = {}
+        # ~5y6c — heti currently keeps only the near credential after admission.
+        self._far = {}
 
     async def identity(self):
         async with self._operation_lock:
@@ -227,6 +242,10 @@ class Holder:
                 if isinstance(result, produce.HeldGrant):
                     raise WalletError(PENDING, 'The grant needs more sender endorsements.', status=409)
                 receipt = result.admit
+                if result.far:
+                    self._far.pop(result.verdict.said, None)
+                    self._far[result.verdict.said] = result.far
+                    self._far = dict(list(self._far.items())[-32:])
             else:
                 receipt = facet.spurn(grant=grant)
             del self._inbox[identifier]
@@ -250,9 +269,17 @@ class Holder:
         return self._render(self._entry(said))
 
     async def recheck(self, said):
-        self._entry(said)
+        entry = self._entry(said)
         # ~7wtv — re-verify retained evidence; unseen revocations require TEL delivery.
-        verdict = await self.facet.recheck(said=said, recency=0.001)
+        far = self._far.get(said)
+        if far:
+            verdict = await self.lockbox.verify_acdc(
+                acdc=entry.acdc, tel=entry.tel, far=far, recency=0.001)
+        else:
+            if entry.schema == CORE_SCHEMA:
+                raise WalletError(FAR_EVIDENCE_MISSING,
+                                  'The verified Core far evidence is unavailable in this wallet session.', status=409)
+            verdict = await self.facet.recheck(said=said, recency=0.001)
         return {'said': verdict.said, 'state': verdict.state}
 
     def preview(self, said, level, recipient):
@@ -266,12 +293,22 @@ class Holder:
         if canonical != recipient:
             raise WalletError(RECIPIENT_INVALID, 'A verifier AID is required.')
         sad = _sad(entry.acdc)
-        reduced = produce.disclose(acdc=entry.acdc,
-                                   **_disclosure_args(entry.schema, sad, level))
+        args = _disclosure_args(entry.schema, sad, level)
+        far = self._far.get(said)
+        if entry.schema == CORE_SCHEMA and not far:
+            raise WalletError(FAR_EVIDENCE_MISSING,
+                              'The verified Core far evidence is unavailable in this wallet session.', status=409)
+        if entry.schema == CORE_SCHEMA and not _flat_agency_far(far):
+            raise WalletError(FAR_CLAIMS_UNSUPPORTED,
+                              'The Core far credential has claims this compact policy cannot disclose.')
+        reduced = produce.disclose(acdc=entry.acdc, **args)
         self._prune()
         if len(self._previews) >= 32:
             raise WalletError(PREVIEWS_FULL, 'There are too many pending previews. Present one or wait.', status=409)
-        grant = self.facet.grant(acdc=reduced, tel=entry.tel, recipient=recipient)
+        grant_args = {'acdc': reduced, 'tel': entry.tel, 'recipient': recipient}
+        if far and entry.schema == CORE_SCHEMA:
+            grant_args['far'] = far
+        grant = self.facet.grant(**grant_args)
         token = secrets.token_urlsafe(24)
         result = {'token': token, 'said': said, 'level': level, 'recipient': recipient,
                   'grant': base64.b64encode(grant).decode('ascii')}

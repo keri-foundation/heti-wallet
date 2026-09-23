@@ -8,7 +8,7 @@ import pytest
 from tests.fixtures import AGE_AS_OF, AGE_THRESHOLDS, CORE_SCHEMA_SAID, wallet_fixture
 
 
-AGE_SCHEMA_SAID = 'EFxTYHyCerqMSJthl17hGxZhcRz1lEP5cWtRZ-hsZh85'
+AGE_SCHEMA_SAID = 'EOZgLvehWuTl_lOJjEX7sEqsif1jrk9f_H10_p85r65H'
 DATA = Path(__file__).parent / 'data'
 
 
@@ -18,7 +18,7 @@ def test_vendored_schemas_match_published_saids():
     assert scheming.Schemer(raw=(DATA / 'sedi-core.schema.json').read_bytes()).said == CORE_SCHEMA_SAID
 
 
-def test_core_photo_policy_records_target_but_refuses_unissuable_schema():
+def test_core_photo_policy_records_target_but_remains_refused():
     from heti_wallet.errors import WalletError
     from heti_wallet.holder import DISCLOSURE_POLICIES, _disclosure_args
     sad = json.loads((DATA / 'sedi-core.example.json').read_text())

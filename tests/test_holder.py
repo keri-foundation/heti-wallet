@@ -279,7 +279,7 @@ async def test_concurrent_inbox_decisions_produce_exactly_one_receipt(tmp_path, 
         async def delayed(**kwargs):
             calls.append(kwargs)
             await asyncio.sleep(0)
-            return SimpleNamespace(admit=b'signed receipt')
+            return SimpleNamespace(admit=b'signed receipt', far=())
         monkeypatch.setattr(f.wallet.facet, 'admit', delayed)
         first, second = await asyncio.gather(f.wallet.decide(item, 'admit'),
                                              f.wallet.decide(item, 'admit'), return_exceptions=True)

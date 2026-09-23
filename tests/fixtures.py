@@ -14,7 +14,7 @@ PASSCODE = '0123456789abcdefghijk'
 AGE_AS_OF = '2026-07-14'
 AGE_THRESHOLDS = {'ageOver13': True, 'ageOver16': True, 'ageOver18': True,
                   'ageOver21': True, 'ageOver55': False, 'ageOver65': False}
-CORE_SCHEMA_SAID = 'ED7zRxzpuvv89c6jDwgyBNOoW06Ut0wm_8jJQRqKYv_5'
+CORE_SCHEMA_SAID = 'ELNhZbCUiafPrMFnL2vRGEjylRu8zug-3M-goUft8bfh'
 
 
 def published_schema(name):
@@ -82,6 +82,7 @@ async def wallet_fixture(path):
                 await verifier_box.add_other(oobi=f'http://127.0.0.1:{server.server_port}/oobi/{aid}/controller')
             yield SimpleNamespace(wallet=wallet, box=box, issuer=issuer, registry=registry,
                 identity=identity, age=age, verifier=verifier, verifier_box=verifier_box,
+                kels=kels, oobi_port=server.server_port,
                 unverified_core_said=unverified_core_said,
                 grants=[issuer.grant(issuance=item, recipient=wallet.facet.aid) for item in (identity, age)])
         finally:
