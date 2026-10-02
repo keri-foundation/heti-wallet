@@ -32,6 +32,7 @@ FAR_EVIDENCE_MISSING = 'e.state.missing.disclosure-far-evidence.f'
 FAR_CLAIMS_UNSUPPORTED = 'e.input.range.disclosure-far-claims.f'
 PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
 PREVIEW_MISSING = 'e.state.missing.disclosure-preview.f'
+REGISTRYLESS = 'e.state.unsupported.registryless-disclosure.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
@@ -292,6 +293,11 @@ class Holder:
             raise WalletError(RECIPIENT_INVALID, 'A verifier AID is required.') from failure
         if canonical != recipient:
             raise WalletError(RECIPIENT_INVALID, 'A verifier AID is required.')
+        if entry.tel is None:
+            # @bihiuov3: direct issuance is admitted but is not yet a disclosure path.
+            raise WalletError(REGISTRYLESS,
+                              'A credential issued without a registry cannot be presented by this wallet yet.',
+                              status=409)
         sad = _sad(entry.acdc)
         args = _disclosure_args(entry.schema, sad, level)
         far = self._far.get(said)

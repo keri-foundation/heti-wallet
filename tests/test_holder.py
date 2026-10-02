@@ -2,6 +2,7 @@ import base64
 import pytest
 from tests.fixtures import wallet_fixture, VALUES, AGE_AS_OF, AGE_THRESHOLDS
 from heti_wallet.holder import Holder
+from heti_wallet.errors import WalletError
 
 
 async def test_receive_list_detail_recheck_and_registries(tmp_path):
@@ -360,3 +361,19 @@ async def test_restored_witnessed_facet_checks_configuration_and_receipts(
         assert wallet.facet is facet
     assert calls == [('learn', 'http://127.0.0.1/oobi/Bwitness/controller')] + (
         ['publish'] if stored_witnesses == ('Bwitness',) and stored_toad == 1 else [])
+
+
+async def test_registryless_credential_is_admitted_but_never_previewed(tmp_path):
+    """Codex on #1: direct issuance is not a disclosure path in this step (@bihiuov3)."""
+    from tests.fixtures import identity_schema
+    async with wallet_fixture(tmp_path) as f:
+        schema = f.box.learn_schema(raw=identity_schema())
+        direct = await f.issuer.issue_direct(schema=schema, attributes={
+            key: {'value': value} for key, value in VALUES.items()}, issuee=f.wallet.facet.aid)
+        item = f.wallet.receive(f.issuer.grant(issuance=direct, recipient=f.wallet.facet.aid))
+        await f.wallet.decide(item, 'admit')
+        said = [row['said'] for row in f.wallet.credentials()][0]
+        with pytest.raises(WalletError) as refused:
+            f.wallet.preview(said, 'compact', f.verifier.aid)
+        assert refused.value.code == 'e.state.unsupported.registryless-disclosure.f'
+        assert refused.value.status == 409
