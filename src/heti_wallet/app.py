@@ -194,8 +194,26 @@ class Recheck(Resource):
 
 class Preview(Resource):
     async def on_post(self, req, resp, said):
-        data = fields(req,{'level':lambda v:v in ('compact','over-21','photo-without-birthdate'),'recipient':short})
+        data = fields(req,{'level':lambda v:v in ('compact','over-21','photo-without-birthdate','voter-roll'),'recipient':short})
         resp.media = self.holder.preview(said,data['level'],data['recipient'])
+
+
+class Requests(Resource):
+    async def on_post(self, req, resp):
+        data = fields(req, {'payload': lambda v: isinstance(v, str) and 1 <= len(v) <= 4096})
+        resp.media = await self.holder.take_request(data['payload'])
+
+
+class RequestPreview(Resource):
+    async def on_post(self, req, resp, token):
+        data = fields(req, {'said': short})
+        resp.media = self.holder.request_preview(token, data['said'])
+
+
+class RequestAnswer(Resource):
+    async def on_post(self, req, resp, token):
+        data = fields(req, {'preview': short})
+        resp.media = await self.holder.answer(token, data['preview'])
 
 
 class Present(Resource):
@@ -241,6 +259,8 @@ def create_app(holder, *, port=7433, pairing_code=None, branding=None):
     for path, resource in [('/identity',Identity),('/registries',Registries),('/inbox',Inbox),
                            ('/inbox/{identifier}',Decide),('/credentials',Credentials),
                            ('/credentials/{said}',Detail),('/credentials/{said}/recheck',Recheck),
-                           ('/credentials/{said}/preview',Preview),('/present',Present)]:
+                           ('/credentials/{said}/preview',Preview),('/present',Present),
+                           ('/requests',Requests),('/requests/{token}/preview',RequestPreview),
+                           ('/requests/{token}/answer',RequestAnswer)]:
         app.add_route(BASE+path,resource(holder))
     return app

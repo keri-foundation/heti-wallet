@@ -99,6 +99,96 @@ action('present', async () => {
   show('presented-bytes', atob(result.grant));
 });
 
+// --- answering a verifier's signed request (this.i @79df3rjz, @7d02ufq3) ---
+// Whatever is decoded here is untrusted text; the holder service bounds and verifies it.
+let request, requestPreview, stream, scanning = false;
+const canvas = document.createElement('canvas');
+const detector = 'BarcodeDetector' in window ? new window.BarcodeDetector({formats: ['qr_code']}) : null;
+async function decode(source, width, height) {
+  if (detector) {
+    try { const found = await detector.detect(source); if (found.length) return found[0].rawValue; }
+    catch (error) { /* fall through to jsQR */ }
+  }
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d', {willReadFrequently: true});
+  context.drawImage(source, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height);
+  const found = window.jsQR(pixels.data, width, height, {inversionAttempts: 'attemptBoth'});
+  return found ? found.data : null;
+}
+function stopCamera() {
+  scanning = false;
+  if (stream) for (const track of stream.getTracks()) track.stop();
+  stream = null; $('camera').hidden = true; $('stop-scan').hidden = true; $('scan').hidden = false;
+}
+function definition(term, value) {
+  const dt = document.createElement('dt'); dt.textContent = term;
+  const dd = document.createElement('dd'); dd.textContent = typeof value === 'string' ? value : JSON.stringify(value);
+  $('request-disclosed').append(dt, dd);
+}
+async function readRequest(text) {
+  stopCamera();
+  request = null; requestPreview = null;
+  $('request-panel').hidden = true; $('request-disclosure').hidden = true; $('answer-panel').hidden = true;
+  const summary = await api('requests', 'POST', {payload: text});
+  request = summary;
+  $('request-verifier').textContent = `${summary.verifier.name} (${summary.verifier.aid})`;
+  $('request-packet').hidden = !summary.packet;
+  $('request-election').textContent = summary.election || '';
+  $('request-packet-id').textContent = summary.packet || '';
+  $('request-asks').textContent = summary.disclose.join(', ');
+  $('request-credential').replaceChildren(...summary.credentials.map(said => {
+    const option = document.createElement('option'); option.value = said; option.textContent = said; return option;
+  }));
+  $('request-panel').hidden = false;
+  show('status', 'The request is signed by a verifier you trust. Review what it asks for.');
+}
+async function scanFrame() {
+  if (!scanning) return;
+  const video = $('camera');
+  if (video.readyState >= 2 && video.videoWidth) {
+    const text = await decode(video, video.videoWidth, video.videoHeight);
+    if (text) { try { await readRequest(text); } catch (error) { show('status', error.message); } return; }
+  }
+  setTimeout(scanFrame, 200);
+}
+action('scan', async () => {
+  stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false});
+  $('camera').srcObject = stream; $('camera').hidden = false; await $('camera').play();
+  $('scan').hidden = true; $('stop-scan').hidden = false; scanning = true;
+  show('status', 'Hold the code up to the camera.'); scanFrame();
+});
+action('stop-scan', async () => stopCamera());
+$('qr-image').addEventListener('change', async () => {
+  const file = $('qr-image').files[0];
+  try {
+    if (!file || file.size > 8388608) throw new Error(`${FILE_ERROR}: Choose an image no larger than 8 MiB.`);
+    const bitmap = await createImageBitmap(file);
+    const text = await decode(bitmap, bitmap.width, bitmap.height);
+    if (!text) throw new Error(`${FILE_ERROR}: No QR code could be read from that image.`);
+    await readRequest(text);
+  } catch (error) { show('status', error.message); }
+});
+action('read-request', async () => readRequest($('request-text').value.trim()));
+$('request-credential').addEventListener('change', () => { requestPreview = null; $('request-disclosure').hidden = true; });
+action('request-preview', async () => {
+  requestPreview = null; $('request-disclosure').hidden = true;
+  const result = await api(`requests/${encodeURIComponent(request.token)}/preview`, 'POST', {said: $('request-credential').value});
+  requestPreview = result;
+  $('request-disclosed').replaceChildren();
+  for (const [name, value] of Object.entries(result.disclosed)) definition(name, value);
+  $('request-disclosure').hidden = false;
+});
+action('approve', async () => {
+  const current = requestPreview; requestPreview = null; $('request-disclosure').hidden = true;
+  const result = await api(`requests/${encodeURIComponent(request.token)}/answer`, 'POST', {preview: current.token});
+  $('answer-summary').textContent = result.receipt
+    ? `The clerk receipted packet ${result.receipt.packet} at ${result.receipt.heldAt}. The exchange is sealed in your key history at event ${result.seal.sn}.`
+    : `Presented. The exchange is sealed in your key history at event ${result.seal.sn}.`;
+  show('answer-detail', result); $('answer-panel').hidden = false;
+  await refresh();
+});
+
 // Branding is public configuration. It carries no controller authority.
 const brand = await (await fetch('/branding.json', {redirect: 'error'})).json();
 if (typeof brand.name === 'string') { show('brand-name', brand.name); document.title = brand.name; }

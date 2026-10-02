@@ -24,6 +24,9 @@ class Holder:
     async def recheck(self, said): return {'said': said, 'valid': True}
     def preview(self, said, level, recipient): return {'token': 'preview', 'grant': 'YWJj'}
     def present(self, token): return {'token': token, 'grant': 'YWJj'}
+    async def take_request(self, payload): return {'token': 'request', 'payload': payload}
+    def request_preview(self, token, said): return {'token': 'preview', 'request': token, 'said': said}
+    async def answer(self, token, preview): return {'request': token, 'preview': preview}
 
 
 @pytest.fixture
@@ -60,7 +63,10 @@ def test_pair_once_and_signed_routes(client):
              (BASE+'/credentials','GET',None),(BASE+'/credentials/said','GET',None),
              (BASE+'/credentials/said/recheck','POST',{}),
              (BASE+'/credentials/said/preview','POST',{'level':'compact','recipient':'aid'}),
-             (BASE+'/present','POST',{'token':'preview'})]
+             (BASE+'/present','POST',{'token':'preview'}),
+             (BASE+'/requests','POST',{'payload':'{}'}),
+             (BASE+'/requests/t/preview','POST',{'said':'E'}),
+             (BASE+'/requests/t/answer','POST',{'preview':'p'})]
     for path,method,body in paths:
         assert request(client,path,method,body).status_code==401
         r=request(client,path,method,body,key)
@@ -104,7 +110,7 @@ def test_auth_refusals(client):
     assert request(client,BASE+'/identity','POST',b'{}',headers=signed).status_code==400
 
 
-@pytest.mark.parametrize('path,body', [('/identity',{'x':1}),('/registries',{'count':True}),('/registries',{'count':0}),('/registries',{'count':33}),('/registries',{'count':'1'}),('/inbox/id',{'decision':'x'}),('/present',{'token':[]}),('/present',{'token':''}),('/present',{'token':'x'*257}),('/credentials/s/preview',{'level':'x','recipient':'a'}),('/credentials/s/preview',{'level':'compact'}),('/identity',[]),('/identity',b'no')])
+@pytest.mark.parametrize('path,body', [('/identity',{'x':1}),('/registries',{'count':True}),('/registries',{'count':0}),('/registries',{'count':33}),('/registries',{'count':'1'}),('/inbox/id',{'decision':'x'}),('/present',{'token':[]}),('/present',{'token':''}),('/present',{'token':'x'*257}),('/credentials/s/preview',{'level':'x','recipient':'a'}),('/credentials/s/preview',{'level':'compact'}),('/identity',[]),('/identity',b'no'),('/requests',{'payload':''}),('/requests',{'payload':'x'*4097}),('/requests',{'payload':7}),('/requests/t/preview',{'said':''}),('/requests/t/answer',{})])
 def test_bad_inputs(client,path,body):
     k=pair(client)
     assert request(client,BASE+path,'POST',body,k).status_code==400
@@ -210,3 +216,16 @@ def test_deeply_nested_json_is_a_named_input_refusal(client):
     response=request(client,BASE+'/identity','POST',nested,key)
     assert response.status_code==400
     assert response.json['code']=='e.input.format.request.fields.f'
+
+
+def test_request_routes_pass_their_fields_through(client):
+    k = pair(client)
+    assert request(client, BASE+'/requests', 'POST', {'payload': 'qr text'}, k).json == {
+        'token': 'request', 'payload': 'qr text'}
+    assert request(client, BASE+'/requests/abc/preview', 'POST', {'said': 'Esaid'}, k).json == {
+        'token': 'preview', 'request': 'abc', 'said': 'Esaid'}
+    assert request(client, BASE+'/requests/abc/answer', 'POST', {'preview': 'p1'}, k).json == {
+        'request': 'abc', 'preview': 'p1'}
+    preview = request(client, BASE+'/credentials/s/preview', 'POST',
+                      {'level': 'voter-roll', 'recipient': 'aid'}, k)
+    assert preview.status_code == 200

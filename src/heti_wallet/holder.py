@@ -8,6 +8,7 @@ from heti.anchored import produce
 from keri.core import Counter, Diger, Noncer, Prefixer, serdering
 from keri.kering import KeriError, Version
 
+from . import requests as presentation
 from .errors import WalletError
 
 IDENTITY_MISSING = 'e.state.missing.holder-identity.f'
@@ -47,7 +48,8 @@ DISCLOSURE_POLICIES = {
                  'levels': {'compact': (), 'over-21': ('ageOver21',)},
                  'edge': ('identity', 'E1E')},
     CORE_SCHEMA: {'section': 'a', 'claims': CORE_CLAIMS,
-                  'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',)},
+                  'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',),
+                             'voter-roll': ('givenName', 'familyName', 'birthDate')},
                   'edge': ('utahAgent', 'I2I')},
     DEMO_IDENTITY_SCHEMA: {'section': 'a', 'claims': ('givenName', 'familyName',
                             'birthDate', 'facialImageProof'),
@@ -177,10 +179,16 @@ def _disclosure_args(schema, sad, level):
 class Holder:
     """One holder facet and process-lifetime inbox and frozen disclosure previews."""
 
-    def __init__(self, lockbox, *, witness_oobis=(), toad=0):
+    def __init__(self, lockbox, *, witness_oobis=(), toad=0, verifiers=None, clock=time.time,
+                 client=None):
         self.lockbox = lockbox
         self.witness_oobis = tuple(witness_oobis)
         self.toad = toad
+        # @79df3rjz: the operator's list of verifiers this wallet answers, AID to display name.
+        self.verifiers = dict(verifiers or {})
+        self.clock = clock
+        self.client = client
+        self._requests = presentation.Pending()
         self.facet = None
         self._operation_lock = asyncio.Lock()
         self._inbox = {}
@@ -283,7 +291,7 @@ class Holder:
             verdict = await self.facet.recheck(said=said, recency=0.001)
         return {'said': verdict.said, 'state': verdict.state}
 
-    def preview(self, said, level, recipient):
+    def preview(self, said, level, recipient, *, message='', request=None):
         entry = self._entry(said)
         if not isinstance(recipient, str) or not 1 <= len(recipient) <= 128:
             raise WalletError(RECIPIENT_INVALID, 'A verifier AID is required.')
@@ -311,13 +319,16 @@ class Holder:
         self._prune()
         if len(self._previews) >= 32:
             raise WalletError(PREVIEWS_FULL, 'There are too many pending previews. Present one or wait.', status=409)
-        grant_args = {'acdc': reduced, 'tel': entry.tel, 'recipient': recipient}
+        grant_args = {'acdc': reduced, 'tel': entry.tel, 'recipient': recipient, 'message': message}
         if far and entry.schema == CORE_SCHEMA:
             grant_args['far'] = far
         grant = self.facet.grant(**grant_args)
         token = secrets.token_urlsafe(24)
         result = {'token': token, 'said': said, 'level': level, 'recipient': recipient,
                   'grant': base64.b64encode(grant).decode('ascii')}
+        if request is not None:
+            result['request'] = request
+            result['disclosed'] = presentation.disclosed(_sad(reduced))
         self._previews[token] = (time.monotonic() + 300, result)
         return dict(result)
 
@@ -332,3 +343,101 @@ class Holder:
         if token not in self._previews:
             raise WalletError(PREVIEW_MISSING, 'The preview is missing, expired, or already presented.', status=404)
         return self._previews.pop(token)[1]
+
+    # --- answering a verifier's signed request (@79df3rjz, @85ywqfgf, @0kjzhg54) ---
+
+    async def take_request(self, payload):
+        """Check a scanned or pasted request in @79df3rjz's order, and hold it for an answer."""
+        facet = self._ready()
+        request, signature = presentation.parse(payload)
+        name = self.verifiers.get(request['verifier'])
+        if name is None:
+            raise WalletError(presentation.VERIFIER_UNTRUSTED,
+                              'This wallet is not configured to answer that verifier.', 403)
+        if presentation.expires_at(request) <= self.clock():
+            raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
+        level = self._level(request)
+        await presentation.verified_signature(self.lockbox, request, signature)
+        held = [entry.said for entry in facet.credentials(role='held')
+                if entry.schema == request['schema'] and entry.issuee == facet.aid]
+        if not held:
+            raise WalletError(presentation.CREDENTIAL_NONE,
+                              'This wallet holds no credential the request asks about.', 404)
+        token = secrets.token_urlsafe(24)
+        self._requests.add(token, {'request': request, 'level': level})
+        summary = {'token': token, 'verifier': {'aid': request['verifier'], 'name': name},
+                   'schema': request['schema'], 'level': level, 'disclose': request['disclose'],
+                   'expires': request['expires'], 'credentials': held}
+        for field in presentation.BALLOT:
+            if field in request:
+                summary[field] = request[field]
+        return summary
+
+    def _level(self, request):
+        policy = DISCLOSURE_POLICIES.get(request['schema'])
+        wanted = set(request['disclose'])
+        for level, labels in (policy or {}).get('levels', {}).items():
+            if labels and set(labels) == wanted:
+                return level
+        raise WalletError(presentation.REQUEST_LEVEL,
+                          'The request asks for claims this wallet does not disclose together.')
+
+    def request_preview(self, token, said):
+        """Freeze the grant that would answer a held request, and say what it discloses."""
+        pending = self._requests.get(token)
+        request = pending['request']
+        return self.preview(said, pending['level'], request['verifier'],
+                            message=presentation.binding(request), request=token)
+
+    async def answer(self, token, preview_token):
+        """Deliver the frozen grant, then keep any receipt and seal the exchange."""
+        async with self._operation_lock:
+            facet = self._ready()
+            self._prune()
+            frozen = self._previews.get(preview_token)
+            if frozen is None or frozen[1].get('request') != token:
+                raise WalletError(presentation.PREVIEW_MISMATCH,
+                                  'Preview this request before answering it.', 404)
+            pending = self._requests.get(token)
+            if not facet.oobis:
+                raise WalletError(presentation.HOLDER_OOBI,
+                                  'A witnessless holder has no OOBI a verifier could resolve.', 409)
+            request = pending['request']
+            grant = base64.b64decode(self.present(preview_token)['grant'])
+            exchange = presentation.grant_said(grant, GENUS)
+            answer = await presentation.deliver(request, grant=grant, oobi=facet.oobis[0],
+                                                client=self.client)
+            if answer.get('request') != request['d'] or answer.get('grant') != exchange:
+                raise WalletError(presentation.ANSWER_FORMAT,
+                                  'The verifier answered for a different request or grant.', 502)
+            result = {'answer': {key: answer.get(key) for key in
+                                 ('request', 'presenter', 'grant', 'heldAt', 'disclosed')},
+                      'receipt': None}
+            if 'packet' in request:
+                result['receipt'] = await self._receipt(facet, request, answer, exchange)
+            state = await facet.anchor(seals=({'d': exchange},))
+            result['seal'] = {'said': exchange, 'sn': state.sn}
+            # Spent only once answered, receipted and sealed; until then it can be previewed again.
+            self._requests.pop(token)
+            return result
+
+    async def _receipt(self, facet, request, answer, exchange):
+        offered = answer.get('receipt')
+        try:
+            wire = base64.b64decode(offered['grant'], validate=True)
+        except (TypeError, KeyError, ValueError):
+            raise WalletError(presentation.RECEIPT_MISMATCH,
+                              'The verifier did not return a ballot receipt.', 502) from None
+        admitted = await facet.admit(grant=wire, recency=0.001)
+        if isinstance(admitted, produce.HeldGrant):
+            raise WalletError(presentation.RECEIPT_MISMATCH,
+                              'The ballot receipt was not fully signed.', 502)
+        sad = _sad(admitted.acdc)
+        if not presentation.checked_receipt(sad, request=request, holder=facet.aid,
+                                            exchange=exchange):
+            facet.forget(said=admitted.verdict.said)
+            raise WalletError(presentation.RECEIPT_MISMATCH,
+                              'The ballot receipt does not match this request and presentation.', 502)
+        attributes = sad['a']
+        return {'said': admitted.verdict.said, 'issuer': sad['i'],
+                **{key: attributes[key] for key in ('election', 'packet', 'heldAt')}}

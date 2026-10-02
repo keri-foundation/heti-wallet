@@ -13,7 +13,7 @@ def test_real_lockbox_lifetime(tmp_path, monkeypatch, capsys, create):
         cli.Lockbox.create(path=path, passcode=PASSCODE).close()
     monkeypatch.setenv("HETI_WALLET_PASSCODE", PASSCODE)
     seen = []
-    monkeypatch.setattr(cli, "Holder", lambda box: seen.append(box) or box)
+    monkeypatch.setattr(cli, "Holder", lambda box, **kw: seen.append(box) or box)
     monkeypatch.setattr(cli, "create_app", lambda holder, **kw: (holder, kw))
     def run(app, **kw):
         assert not app[0].closed
@@ -82,7 +82,7 @@ def test_wallet_error_and_server_failure_close(tmp_path, monkeypatch, capsys):
     from heti_wallet.errors import WalletError
     seen = []
     monkeypatch.setenv("HETI_WALLET_PASSCODE", PASSCODE)
-    monkeypatch.setattr(cli, "Holder", lambda box: seen.append(box) or box)
+    monkeypatch.setattr(cli, "Holder", lambda box, **kw: seen.append(box) or box)
     monkeypatch.setattr(cli, "create_app", Mock(side_effect=WalletError("e.input.format.brand.f", "Private sentinel")))
     assert cli.main(["--lockbox", str(tmp_path / "wallet"), "--create", "--witnessless"]) == 1
     assert seen[0].closed
@@ -98,7 +98,7 @@ def test_branding_file_unreadable(tmp_path, capsys):
 def test_server_failure_closes_lockbox(tmp_path, monkeypatch, capsys):
     seen = []
     monkeypatch.setenv("HETI_WALLET_PASSCODE", PASSCODE)
-    monkeypatch.setattr(cli, "Holder", lambda box: seen.append(box) or box)
+    monkeypatch.setattr(cli, "Holder", lambda box, **kw: seen.append(box) or box)
     monkeypatch.setattr(cli, "create_app", Mock())
     monkeypatch.setattr(cli.uvicorn, "run", Mock(side_effect=RuntimeError("private-sentinel")))
     assert cli.main(["--lockbox", str(tmp_path / "wallet"), "--create", "--witnessless"]) == 1
@@ -123,8 +123,9 @@ def test_witness_mode_wires_oobis_and_threshold(tmp_path, monkeypatch):
     witness_oobi = 'http://127.0.0.1:1234/oobi/Btest/controller'
     monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
     constructed = []
-    def make_holder(box, *, witness_oobis, toad):
+    def make_holder(box, *, witness_oobis, toad, verifiers):
         constructed.append((witness_oobis, toad))
+        assert verifiers == {}
         return box
     monkeypatch.setattr(cli, 'Holder', make_holder)
     monkeypatch.setattr(cli, 'create_app', Mock())
@@ -150,3 +151,32 @@ def test_bad_witness_oobi_is_refused_before_opening_lockbox(oobi, capsys):
         cli.main(['--lockbox', 'unused', '--witness', oobi, '--toad', '1'])
     assert error.value.code == 2
     assert 'secret' not in capsys.readouterr().err
+
+
+VERIFIER = 'E' + 'C' * 43
+
+
+def test_trusted_verifiers_reach_the_holder(tmp_path, monkeypatch):
+    monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
+    made = []
+    monkeypatch.setattr(cli, 'Holder', lambda box, **kw: made.append(kw) or box)
+    monkeypatch.setattr(cli, 'create_app', Mock())
+    monkeypatch.setattr(cli.uvicorn, 'run', Mock())
+    assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witnessless',
+                     '--trust-verifier', f'{VERIFIER}=Salt Lake County Clerk']) == 0
+    assert made == [{'verifiers': {VERIFIER: 'Salt Lake County Clerk'}}]
+
+
+@pytest.mark.parametrize('spec', [
+    'no-equals', f'{VERIFIER}=', 'Ebad=Name', f'{VERIFIER}=' + 'x' * 81, f'{VERIFIER}=bad\nname'])
+def test_a_malformed_trusted_verifier_is_refused(spec, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main(['--lockbox', 'unused', '--witnessless', '--trust-verifier', spec])
+    assert error.value.code == 2
+    assert 'e.input.format.wallet-arguments.f' in capsys.readouterr().err
+
+
+def test_a_verifier_trusted_twice_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(['--lockbox', 'unused', '--witnessless', '--trust-verifier', f'{VERIFIER}=A',
+                  '--trust-verifier', f'{VERIFIER}=B'])

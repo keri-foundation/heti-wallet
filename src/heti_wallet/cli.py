@@ -23,7 +23,7 @@ BRANDING_ERROR = "e.input.format.wallet-branding-file.f"
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, and a port from 1 to 65535. Correct the arguments before retrying.\n")
+        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, and each --trust-verifier as AID=name. Correct the arguments before retrying.\n")
 
 
 def main(argv=None):
@@ -36,7 +36,16 @@ def main(argv=None):
     parser.add_argument("--toad", type=int)
     parser.add_argument("--port", type=int, default=7433)
     parser.add_argument("--branding")
+    # @79df3rjz: the verifiers whose signed requests this wallet answers, as AID=display name.
+    parser.add_argument("--trust-verifier", action="append", default=[])
     args = parser.parse_args(argv)
+    verifiers = {}
+    for spec in args.trust_verifier:
+        aid, _, name = spec.partition("=")
+        if (re.fullmatch(r"[BE][A-Za-z0-9_-]{43}", aid) is None or not 1 <= len(name) <= 80
+                or any(ord(char) < 32 or ord(char) == 127 for char in name) or aid in verifiers):
+            parser.error("trusted verifier")
+        verifiers[aid] = name
     if not 1 <= args.port <= 65535:
         parser.error("port")
     if args.witnessless:
@@ -77,7 +86,9 @@ def main(argv=None):
         open_box = Lockbox.create if args.create else Lockbox.open
         with open_box(path=args.lockbox, passcode=passcode) as box:
             code = secrets.token_urlsafe(32)
-            holder = Holder(box) if args.witnessless else Holder(box, witness_oobis=tuple(args.witness), toad=args.toad)
+            holder = (Holder(box, verifiers=verifiers) if args.witnessless else
+                      Holder(box, witness_oobis=tuple(args.witness), toad=args.toad,
+                             verifiers=verifiers))
             app = create_app(holder, port=args.port, pairing_code=code, branding=branding)
             print(f"Wallet: http://127.0.0.1:{args.port}\nPairing code: {code}", flush=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical")

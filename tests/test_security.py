@@ -9,6 +9,10 @@ import httpx
 import pytest
 
 from heti_wallet.app import BASE, ROOT, create_app
+from heti.anchored import produce
+
+from heti_wallet.holder import AGE_SCHEMA
+from tests.clerk import Clerk
 from tests.fixtures import wallet_fixture
 
 
@@ -66,6 +70,8 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
                 ('/credentials', 'GET'), ('/credentials/{said}', 'GET'),
                 ('/credentials/{said}/recheck', 'POST'),
                 ('/credentials/{said}/preview', 'POST'), ('/present', 'POST'),
+                ('/requests', 'POST'), ('/requests/{token}/preview', 'POST'),
+                ('/requests/{token}/answer', 'POST'),
             )
         }
         assert _registered_responders(app) == static | api
@@ -92,7 +98,7 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
                     payload = response.json()
                     if isinstance(payload, dict):
                         for field in ('grant', 'receipt'):
-                            if field in payload:
+                            if isinstance(payload.get(field), str):
                                 decoded.append(base64.b64decode(payload[field], validate=True))
                 streams = capsys.readouterr()
                 observed = response.content + b'\n'.join(decoded) + (
@@ -159,6 +165,29 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
                     assert preview.status_code == 200
                     presented = await post(BASE + '/present', {'token': preview.json()['token']})
                     assert presented.status_code == 200
+
+            # A signed request answered end to end, through the same boundary (@79df3rjz).
+            clerk = await Clerk(fixture).setup()
+            fixture.wallet.verifiers = {clerk.facet.aid: 'Clerk'}
+            fixture.wallet.client = clerk.client()
+            text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+            taken = await post(BASE + '/requests', {'payload': text})
+            assert taken.status_code == 200, taken.text
+            token = taken.json()['token']
+            previewed = await post(BASE + '/requests/{token}/preview',
+                {'said': taken.json()['credentials'][0]},
+                path=BASE + '/requests/' + token + '/preview')
+            assert previewed.status_code == 200
+            original_oobis = produce.OwnFacet.oobis
+            produce.OwnFacet.oobis = property(lambda self: (
+                f'http://127.0.0.1:{fixture.oobi_port}/oobi/{self.aid}/controller',))
+            try:
+                answered = await post(BASE + '/requests/{token}/answer',
+                    {'preview': previewed.json()['token']},
+                    path=BASE + '/requests/' + token + '/answer')
+            finally:
+                produce.OwnFacet.oobis = original_oobis
+            assert answered.status_code == 200, answered.text
 
             # Exercise refusal and unexpected-failure serialization with the same real keys.
             assert (await call(BASE + '/credentials', signed=False)).status_code == 401
