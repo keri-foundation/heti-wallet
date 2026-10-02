@@ -490,8 +490,10 @@ async def test_a_configured_oobi_resolves_a_verifier_the_lockbox_has_not_met(tmp
         with pytest.raises(WalletError) as unknown:
             await f.wallet.take_request(text)
         assert _code(unknown) == presentation.VERIFIER_UNKNOWN
-        f.wallet.verifier_oobis = {clerk.facet.aid: f.kels and
-                                   f'http://127.0.0.1:{f.oobi_port}/oobi/{f.issuer.aid}/controller'}
+        someone = await f.verifier_box.mint(witnesses=(), toad=0)
+        f.kels[someone.aid] = someone
+        f.wallet.verifier_oobis = {
+            clerk.facet.aid: f'http://127.0.0.1:{f.oobi_port}/oobi/{someone.aid}/controller'}
         with pytest.raises(WalletError) as other:
             await f.wallet.take_request(text)
         assert _code(other) == presentation.VERIFIER_UNKNOWN
