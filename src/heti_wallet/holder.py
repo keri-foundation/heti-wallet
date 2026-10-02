@@ -29,6 +29,7 @@ AGE_MISSING = 'e.input.range.disclosure-age.f'
 INCOMPATIBLE = 'e.input.range.disclosure-level.f'
 SCHEMA_UNSUPPORTED = 'e.input.range.disclosure-schema.f'
 CORE_PHOTO_UNAVAILABLE = 'e.state.unsupported.core-photo-disclosure.f'
+MANAGEMENT_CORE = 'e.rule.disclosure.management-core.f'
 FAR_EVIDENCE_MISSING = 'e.state.missing.disclosure-far-evidence.f'
 FAR_CLAIMS_UNSUPPORTED = 'e.input.range.disclosure-far-claims.f'
 PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
@@ -172,6 +173,10 @@ def _disclosure_args(schema, sad, level):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The presentation registry identifier is malformed.')
     if 'primary' in section and type(section['primary']) is not bool:
         raise WalletError(CLAIMS_UNSUPPORTED, 'The primary flag must be true or false.')
+    if section.get('primary') is True:
+        # A plain field, so it would travel with any expanded disclosure (@ir7w5etd).
+        raise WalletError(MANAGEMENT_CORE, 'This is the management copy of Core, which the State '
+                          'issued to your management AID. It is never shown to a verifier.')
     for name in names:
         block = section[name]
         if not isinstance(block, dict) or set(block) != {'d', 'u', 'value'} or not isinstance(block['value'], str):

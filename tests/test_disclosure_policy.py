@@ -148,6 +148,7 @@ def test_core_compact_policy_accepts_digest_presentation_registry():
     sample = json.loads((DATA / 'sedi-core.example.json').read_text())
     sample['r'] = sample['r']['d']
     sample['a']['rd'] = Diger(ser=b'presentation registry').qb64
+    sample['a']['primary'] = False  # a shareable copy; Sam's vector is Guy's management copy
     assert _disclosure_args(CORE_SCHEMA_SAID, sample, 'compact') == {'conceal': ['a']}
 
 
@@ -202,7 +203,7 @@ def test_core_primary_is_envelope_and_must_be_a_boolean():
     from heti_wallet.holder import DISCLOSURE_POLICIES, _disclosure_args
     sample = json.loads((DATA / 'sedi-core.example.json').read_text())
     sample['r'] = sample['r']['d']
-    assert sample['a']['primary'] is True
+    sample['a']['primary'] = False  # a shareable copy
     assert all('primary' not in labels
                for labels in DISCLOSURE_POLICIES[CORE_SCHEMA_SAID]['levels'].values())
     assert _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')['conceal'][0] == 'a/middleName'
@@ -210,3 +211,17 @@ def test_core_primary_is_envelope_and_must_be_a_boolean():
     with pytest.raises(WalletError) as caught:
         _disclosure_args(CORE_SCHEMA_SAID, sample, 'compact')
     assert caught.value.code == 'e.input.range.disclosure-claims.f'
+
+
+@pytest.mark.parametrize('level', ['compact', 'voter-roll'])
+def test_a_management_core_is_never_disclosed(level):
+    """Codex on #3: primary is a plain field, so it travels with an expanded Core; a true one is
+    the SMAID's management copy, which only the State should see (@ir7w5etd)."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import MANAGEMENT_CORE, _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    assert sample['a']['primary'] is True  # Sam's vector for Guy is his management copy
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, level)
+    assert caught.value.code == MANAGEMENT_CORE == 'e.rule.disclosure.management-core.f'
