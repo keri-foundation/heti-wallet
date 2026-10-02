@@ -170,7 +170,7 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
             clerk = await Clerk(fixture).setup()
             fixture.wallet.verifiers = {clerk.facet.aid: 'Clerk'}
             fixture.wallet.client = clerk.client()
-            text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+            text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
             taken = await post(BASE + '/requests', {'payload': text})
             assert taken.status_code == 200, taken.text
             token = taken.json()['token']

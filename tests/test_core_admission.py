@@ -11,7 +11,7 @@ from keri.core import scheming
 from heti_wallet.errors import WalletError
 from heti_wallet import holder as holder_module
 from heti_wallet.holder import AGE_SCHEMA, Holder, _sad
-from tests.fixtures import (AGE_AS_OF, AGE_THRESHOLDS, CORE_SCHEMA_SAID,
+from tests.fixtures import (AGE_OPERATORS, CORE_SCHEMA_SAID, age_aggregate,
                             published_schema, wallet_fixture)
 
 
@@ -20,11 +20,13 @@ AGENCY_SCHEMA = scheming.Schemer(sed={'$id': '', 'type': 'object', 'properties':
           'required': ['agency']}}, 'required': ['a']}).raw
 CORE_VALUES = {
     'givenName': 'private-core-given', 'middleName': 'private-core-middle',
-    'familyName': 'private-core-family', 'birthDate': '1988-04-05',
+    'familyName': 'private-core-family', 'nameSuffix': 'private-core-suffix',
+    'birthDate': '1988-04-05',
     'facialImageProof': 'private-core-photo', 'legalPresenceStatus': 'private-core-status',
     'issuedDate': '2026-09-21', 'expirationDate': '2027-09-21',
 }
-CORE_CLAIMS = {name: {'value': value} for name, value in CORE_VALUES.items()}
+# Sam Smith's Core (keripy 9a8b7aa7): primary first, a plain boolean, then one block per claim.
+CORE_CLAIMS = {'primary': False, **{name: {'value': value} for name, value in CORE_VALUES.items()}}
 
 
 async def test_wallet_admits_published_core_with_issued_utah_agent(tmp_path):
@@ -116,9 +118,10 @@ async def test_age_over_21_does_not_forward_full_linked_core(tmp_path):
             edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'I2I'}},
             rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)
         age = await f.registry.issue(schema=AGE_SCHEMA,
-            aggregate=[{'asOf': AGE_AS_OF}, *({name: value} for name, value in AGE_THRESHOLDS.items())],
+            aggregate=age_aggregate(),
             issuee=f.wallet.facet.aid,
-            edge={'identity': {'n': _sad(core.acdc)['d'], 's': CORE_SCHEMA_SAID, 'o': 'E1E'}},
+            edge={'coreIdentity': {'n': _sad(core.acdc)['d'], 's': CORE_SCHEMA_SAID,
+                                   'o': AGE_OPERATORS}},
             rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
         bound = f.issuer.grant(issuance=age, recipient=f.wallet.facet.aid,
             far=[(core.acdc, core.chain), (agent.acdc, agent.chain)])

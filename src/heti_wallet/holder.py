@@ -37,16 +37,19 @@ REGISTRYLESS = 'e.state.unsupported.registryless-disclosure.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
-AGE_SCHEMA = 'EOZgLvehWuTl_lOJjEX7sEqsif1jrk9f_H10_p85r65H'
-CORE_SCHEMA = 'ELNhZbCUiafPrMFnL2vRGEjylRu8zug-3M-goUft8bfh'
+AGE_SCHEMA = 'EH-ZOEzzWm5hw351zL3IBJiEMDnJiKrv17lQp2JFj8Sb'
+CORE_SCHEMA = 'EAyyREL1r5OL8Z9HGl47df26rn_JRLsC7PVDBH5RtwLs'
 DEMO_IDENTITY_SCHEMA = 'EJpYQnX52pXO1j6jdDpfDjQqPbS9TNgRdbjjMOu4L-3A'
-AGE_CLAIMS = ('asOf', 'ageOver13', 'ageOver16', 'ageOver18', 'ageOver21', 'ageOver55', 'ageOver65')
-CORE_CLAIMS = ('givenName', 'middleName', 'familyName', 'birthDate', 'facialImageProof',
-               'legalPresenceStatus', 'issuedDate', 'expirationDate')
+# Sam Smith's Age and Core at keripy 9a8b7aa7 (@ir7w5etd).
+AGE_DATES = ('issuedDate', 'expirationDate')
+AGE_CLAIMS = (*AGE_DATES, 'over13', 'over14', 'over15', 'over16', 'over18', 'over21', 'over40',
+              'over62', 'over65', 'over67', 'over70')
+CORE_CLAIMS = ('givenName', 'middleName', 'familyName', 'nameSuffix', 'birthDate',
+               'facialImageProof', 'legalPresenceStatus', 'issuedDate', 'expirationDate')
 DISCLOSURE_POLICIES = {
     AGE_SCHEMA: {'section': 'A', 'claims': AGE_CLAIMS,
-                 'levels': {'compact': (), 'over-21': ('ageOver21',)},
-                 'edge': ('identity', 'E1E')},
+                 'levels': {'compact': (), 'over-21': ('over21',)},
+                 'edge': ('coreIdentity', ['E1E', 'NI2I'])},
     CORE_SCHEMA: {'section': 'a', 'claims': CORE_CLAIMS,
                   'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',),
                              'voter-roll': ('givenName', 'familyName', 'birthDate')},
@@ -150,8 +153,8 @@ def _disclosure_args(schema, sad, level):
             claim = next(iter(set(block) - {'d', 'u'}))
             value = block[claim]
             if (claim not in policy['claims'] or claim in indices
-                    or (claim == 'asOf' and not isinstance(value, str))
-                    or (claim != 'asOf' and type(value) is not bool)):
+                    or (claim in AGE_DATES and not isinstance(value, str))
+                    or (claim not in AGE_DATES and type(value) is not bool)):
                 raise WalletError(AGE_MISSING, 'The age credential has an unexpected aggregate block.')
             indices[claim] = index
         return {'reveal': [indices[claim] for claim in selected]}
@@ -160,12 +163,15 @@ def _disclosure_args(schema, sad, level):
     required_envelope = {'d', 'u', 'i'}
     if not isinstance(section, dict) or not required_envelope <= set(section):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has no supported attribute section.')
-    optional_envelope = {'rd'} if schema == CORE_SCHEMA else set()
+    # Sam's Core says whether it is the primary copy: structure, never a revealed claim (@ir7w5etd).
+    optional_envelope = {'rd', 'primary'} if schema == CORE_SCHEMA else set()
     names = set(section) - required_envelope - optional_envelope
     if names != set(policy['claims']):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has unexpected claim blocks.')
     if 'rd' in section and not _withheld(section['rd']):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The presentation registry identifier is malformed.')
+    if 'primary' in section and type(section['primary']) is not bool:
+        raise WalletError(CLAIMS_UNSUPPORTED, 'The primary flag must be true or false.')
     for name in names:
         block = section[name]
         if not isinstance(block, dict) or set(block) != {'d', 'u', 'value'} or not isinstance(block['value'], str):
