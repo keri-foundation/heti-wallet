@@ -186,6 +186,7 @@ def test_a_trusted_verifier_may_carry_its_oobi(tmp_path, monkeypatch):
     f'{VERIFIER}=Clerk=http://u:p@x/oobi/{VERIFIER}', f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER} ',
     f'{VERIFIER}=Clerk=http://x/prefix/oobi/{VERIFIER}/controller',
     f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER}/../../admin', f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER}/./w',
+    f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER}/%2e%2e/%2e%2e/admin',
 ])
 def test_a_malformed_trusted_verifier_is_refused(spec, capsys):
     with pytest.raises(SystemExit) as error:

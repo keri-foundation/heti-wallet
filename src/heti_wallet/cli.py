@@ -56,7 +56,7 @@ def main(argv=None):
                     or address.username or address.password or address.query
                     or address.fragment
                     or not (address.path + "/").startswith(f"/oobi/{aid}/")
-                    or {".", ".."} & set(address.path.split("/"))):
+                    or {".", ".."} & set(address.path.split("/")) or "%" in address.path):
                 parser.error("trusted verifier OOBI")
             verifier_oobis[aid] = oobi
         verifiers[aid] = name
