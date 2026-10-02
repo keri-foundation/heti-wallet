@@ -123,7 +123,7 @@ def test_witness_mode_wires_oobis_and_threshold(tmp_path, monkeypatch):
     witness_oobi = 'http://127.0.0.1:1234/oobi/Btest/controller'
     monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
     constructed = []
-    def make_holder(box, *, witness_oobis, toad, verifiers, verifier_oobis, used_path):
+    def make_holder(box, *, witness_oobis, toad, verifiers, verifier_oobis):
         constructed.append((witness_oobis, toad))
         assert verifiers == {} and verifier_oobis == {}
         return box
@@ -164,8 +164,7 @@ def test_trusted_verifiers_reach_the_holder(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.uvicorn, 'run', Mock())
     assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witnessless',
                      '--trust-verifier', f'{VERIFIER}=Salt Lake County Clerk']) == 0
-    assert made == [{'verifiers': {VERIFIER: 'Salt Lake County Clerk'}, 'verifier_oobis': {},
-                     'used_path': f"{tmp_path / 'wallet'}.used-copies.json"}]
+    assert made == [{'verifiers': {VERIFIER: 'Salt Lake County Clerk'}, 'verifier_oobis': {}}]
 
 
 def test_a_trusted_verifier_may_carry_its_oobi(tmp_path, monkeypatch):

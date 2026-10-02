@@ -1,6 +1,4 @@
 """Each answer from a holder copy never presented before (@43nxfelu)."""
-import json
-
 import pytest
 from heti.anchored import produce
 
@@ -29,6 +27,12 @@ async def _age_to(f, aid):
                                'o': AGE_OPERATORS}},
         rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
     return f.issuer.grant(issuance=age, recipient=aid), age.said
+
+
+async def _spend(f, aid):
+    """What an answer leaves in a copy's KEL: one digest seal beyond its registries."""
+    from keri.core import Diger
+    await f.box.facet(aid=aid).anchor(seals=({'d': Diger(ser=aid.encode()).qb64},))
 
 
 async def _setup(f, port):
@@ -112,7 +116,7 @@ async def test_a_used_copy_cannot_be_previewed_for_a_request(tmp_path, reachable
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         said = summary['credentials'][0]
-        f.wallet._spend(aid)
+        await _spend(f, aid)
         with pytest.raises(WalletError) as caught:
             f.wallet.request_preview(summary['token'], said)
         assert caught.value.code == 'e.state.missing.unused-copy.f'
@@ -135,22 +139,24 @@ async def test_a_copy_is_spent_before_the_grant_leaves_even_if_delivery_fails(tm
         f.wallet.client = httpx.AsyncClient(transport=httpx.MockTransport(down))
         with pytest.raises(WalletError):
             await f.wallet.answer(summary['token'], preview['token'])
-        assert f.wallet.facet.aid in f.wallet.used
+        assert f.wallet.facet.aid in f.wallet.used, "sealed, and so spent, before sending"
 
 
-async def test_the_used_set_survives_a_restart(tmp_path):
+async def test_the_spent_record_is_the_copys_kel_and_survives_a_restart(tmp_path):
     async with wallet_fixture(tmp_path) as f:
-        path = tmp_path / 'used.json'
-        first = Holder(f.box, used_path=path)
-        await first.identity()
-        first._spend(first.facet.aid)
-        assert json.loads(path.read_text()) == [first.facet.aid]
-        second = Holder(f.box, used_path=path)
-        assert second.used == {first.facet.aid}
-        path.write_text('not json')
-        with pytest.raises(WalletError) as caught:
-            Holder(f.box, used_path=path)
-        assert caught.value.code == 'e.self.corrupt.used-copies.f'
+        copy, = await f.wallet.copies(1)
+        assert f.wallet.used == set(), "a registry's own anchor does not spend a copy"
+        await _spend(f, copy['aid'])
+        restarted = Holder(f.box)
+        await restarted.identity()
+        assert restarted.used == {copy['aid']}
+
+
+async def test_an_alias_that_only_looks_like_a_copy_is_ignored(tmp_path):
+    async with wallet_fixture(tmp_path) as f:
+        await f.box.mint(witnesses=(), toad=0, alias='wallet-copy-old')
+        made, = await f.wallet.copies(1)
+        assert [facet.aid for facet in f.wallet._facets()] == [f.wallet.facet.aid, made['aid']]
 
 
 async def test_a_grant_to_an_aid_this_wallet_does_not_hold_goes_to_the_primary(tmp_path):
@@ -163,15 +169,6 @@ async def test_a_grant_to_an_aid_this_wallet_does_not_hold_goes_to_the_primary(t
             await f.wallet.decide(f.wallet.receive(grant), 'admit')
         assert caught.value.code == 'e.proof.grant.recipient.f'
         assert f.wallet._recipient(b'not a grant') is None
-
-
-async def test_the_used_record_must_be_a_list_of_aids(tmp_path):
-    async with wallet_fixture(tmp_path) as f:
-        path = tmp_path / 'used.json'
-        path.write_text('{"not": "a list"}')
-        with pytest.raises(WalletError) as caught:
-            Holder(f.box, used_path=path)
-        assert caught.value.code == 'e.self.corrupt.used-copies.f'
 
 
 async def test_an_unknown_credential_has_no_holder(tmp_path):
@@ -188,7 +185,7 @@ async def test_answer_refuses_a_copy_spent_after_its_preview(tmp_path, reachable
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
-        f.wallet._spend(f.wallet.facet.aid)
+        await _spend(f, f.wallet.facet.aid)
         with pytest.raises(WalletError) as caught:
             await f.wallet.answer(summary['token'], preview['token'])
         assert caught.value.code == 'e.state.missing.unused-copy.f'

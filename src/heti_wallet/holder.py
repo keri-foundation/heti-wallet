@@ -1,8 +1,7 @@
 """A bounded holder session composing heti's public credential verbs."""
 import asyncio
 import base64
-import json
-import os
+import re
 import secrets
 import time
 
@@ -38,7 +37,7 @@ PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
 PREVIEW_MISSING = 'e.state.missing.disclosure-preview.f'
 COPY_COUNT = 'e.input.range.copy-count.f'
 COPY_SPENT = 'e.state.missing.unused-copy.f'
-USED_CORRUPT = 'e.self.corrupt.used-copies.f'
+COPY_ALIAS = re.compile(r'wallet-copy-(\d{1,6})')
 REGISTRYLESS = 'e.state.unsupported.registryless-disclosure.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
@@ -197,7 +196,7 @@ class Holder:
     """One holder facet and process-lifetime inbox and frozen disclosure previews."""
 
     def __init__(self, lockbox, *, witness_oobis=(), toad=0, verifiers=None, clock=time.time,
-                 client=None, verifier_oobis=None, used_path=None):
+                 client=None, verifier_oobis=None):
         self.lockbox = lockbox
         self.witness_oobis = tuple(witness_oobis)
         self.toad = toad
@@ -208,9 +207,6 @@ class Holder:
         self.client = client
         self._requests = presentation.Pending()
         self.facet = None
-        # @43nxfelu: holder copies already presented in an answer, kept beside the lockbox.
-        self.used_path = used_path
-        self.used = self._load_used()
         self._operation_lock = asyncio.Lock()
         self._inbox = {}
         self._previews = {}
@@ -243,34 +239,30 @@ class Holder:
 
     # --- holder copies (@43nxfelu) ---
 
-    def _load_used(self):
-        if self.used_path is None or not os.path.exists(self.used_path):
-            return set()
-        try:
-            with open(self.used_path, encoding='utf-8') as source:
-                listed = json.load(source)
-            if not isinstance(listed, list) or not all(isinstance(aid, str) for aid in listed):
-                raise ValueError('not a list of AIDs')
-        except (OSError, ValueError):
-            raise WalletError(USED_CORRUPT, 'The record of presented holder copies cannot be read.',
-                              status=500) from None
-        return set(listed)
+    @staticmethod
+    def _used(facet):
+        """Whether this copy has answered: its KEL anchors more than its registries (@43nxfelu).
 
-    def _spend(self, aid):
-        """Record a holder copy as presented, durably, before its grant leaves."""
-        self.used.add(aid)
-        if self.used_path is not None:
-            temporary = f'{self.used_path}.tmp'
-            with open(temporary, 'w', encoding='utf-8') as sink:
-                json.dump(sorted(self.used), sink)
-            os.replace(temporary, self.used_path)
+        Each registry the wallet incepts anchors one interaction event, and each answer anchors
+        one more, the digest seal of its exchange, before the grant leaves. The KEL is the record,
+        so nothing beside the lockbox can be lost or rolled back.
+        """
+        interactions = sum(1 for event in facet.events() if event.ilk == 'ixn')
+        return interactions > len(facet.registries())
+
+    @property
+    def used(self):
+        return {facet.aid for facet in self._facets() if self._used(facet)}
 
     def _facets(self):
         """The primary holder and every copy, in the order they were made."""
         primary = self._ready()
-        copies = [facet for facet in self.lockbox.facets()
-                  if isinstance(facet, produce.OwnFacet) and (facet.alias or '').startswith('wallet-copy-')]
-        return [primary, *sorted(copies, key=lambda facet: int(facet.alias.rsplit('-', 1)[1]))]
+        numbered = []
+        for facet in self.lockbox.facets():
+            match = COPY_ALIAS.fullmatch(facet.alias or '')
+            if match and isinstance(facet, produce.OwnFacet):
+                numbered.append((int(match.group(1)), facet))
+        return [primary, *(facet for _, facet in sorted(numbered, key=lambda pair: pair[0]))]
 
     def _owner(self, aid):
         for facet in self._facets():
@@ -350,7 +342,8 @@ class Holder:
                 for entry in facet.credentials(role='held')]
 
     def credentials(self):
-        return [self._render(entry, facet) for facet, entry in self._held()]
+        used = self.used
+        return [self._render(entry, facet, used) for facet, entry in self._held()]
 
     def _entry(self, said):
         for _, entry in self._held():
@@ -364,9 +357,10 @@ class Holder:
                 return facet
         raise WalletError(CREDENTIAL_MISSING, 'The credential is not held by this wallet.', status=404)
 
-    def _render(self, entry, facet):
+    def _render(self, entry, facet, used=None):
+        used = self.used if used is None else used
         return {'said': entry.said, 'schema': entry.schema, 'issuer': entry.issuer,
-                'issuee': entry.issuee, 'holder': facet.aid, 'used': facet.aid in self.used,
+                'issuee': entry.issuee, 'holder': facet.aid, 'used': facet.aid in used,
                 'blocks': _blocks(_sad(entry.acdc))}
 
     def detail(self, said):
@@ -517,8 +511,9 @@ class Holder:
             request = pending['request']
             grant = base64.b64decode(self.present(preview_token)['grant'])
             exchange = presentation.grant_said(grant, GENUS)
-            # Spent before the grant leaves: a failed delivery may still have reached the verifier.
-            self._spend(facet.aid)
+            # Sealed, and so spent, before the grant leaves: a failed delivery may still have
+            # reached the verifier, and the seal in the copy's KEL is the record (@43nxfelu).
+            seal = await self._sealed(facet, exchange)
             answer = await presentation.deliver(request, grant=grant, oobi=facet.oobis[0],
                                                 client=self.client)
             if answer.get('request') != request['d'] or answer.get('grant') != exchange:
@@ -529,7 +524,7 @@ class Holder:
                       'receipt': None}
             if 'packet' in request:
                 result['receipt'] = await self._receipt(facet, request, answer, exchange)
-            result['seal'] = await self._sealed(facet, exchange)
+            result['seal'] = seal
             # Spent only once answered, receipted and sealed; until then it can be previewed again.
             self._requests.pop(token)
             return result

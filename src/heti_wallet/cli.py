@@ -100,9 +100,7 @@ def main(argv=None):
         open_box = Lockbox.create if args.create else Lockbox.open
         with open_box(path=args.lockbox, passcode=passcode) as box:
             code = secrets.token_urlsafe(32)
-            # @43nxfelu: which holder copies have answered, kept beside the lockbox.
-            trust = {"verifiers": verifiers, "verifier_oobis": verifier_oobis,
-                     "used_path": f"{args.lockbox}.used-copies.json"}
+            trust = {"verifiers": verifiers, "verifier_oobis": verifier_oobis}
             holder = (Holder(box, **trust) if args.witnessless else
                       Holder(box, witness_oobis=tuple(args.witness), toad=args.toad, **trust))
             app = create_app(holder, port=args.port, pairing_code=code, branding=branding)
