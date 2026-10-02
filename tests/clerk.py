@@ -64,6 +64,8 @@ class Clerk:
         self.f.verifier_box.learn_schema(raw=RECEIPT)
         self.f.box.learn_schema(raw=RECEIPT)
         self.registry = await self.facet.create_registry()
+        # The operator resolves a verifier's OOBI when trusting it (@79df3rjz).
+        await self.f.box.add_other(oobi=self.oobi)
         return self
 
     async def handle(self, request):

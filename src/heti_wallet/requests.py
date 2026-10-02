@@ -37,6 +37,8 @@ CODE = re.compile(r'[ew](\.[a-z][a-z0-9-]*)+\.[fr]')
 REQUEST_FORMAT = 'e.input.format.presentation-request.f'
 REQUEST_SAID = 'e.proof.presentation-request.said.f'
 REQUEST_SIGNATURE = 'e.proof.presentation-request.signature.f'
+VERIFIER_UNKNOWN = 'e.state.missing.verifier-key-state.r'
+SEAL_PENDING = 'e.state.pending.exchange-seal.r'
 VERIFIER_UNTRUSTED = 'e.rule.presentation-request.verifier.f'
 REQUEST_EXPIRED = 'e.rule.presentation-request.expired.f'
 REQUEST_LEVEL = 'e.input.range.presentation-request.level.f'
@@ -79,8 +81,8 @@ def parse(payload):
     if (request['type'] != REQUEST_TYPE or not AID.fullmatch(request['verifier'])
             or not SAID.fullmatch(request['schema']) or not SAID.fullmatch(request['d'])
             or not isinstance(labels, list) or not 0 < len(labels) <= 16
-            or len(set(labels)) != len(labels)
             or not all(isinstance(label, str) and LABEL.fullmatch(label) for label in labels)
+            or len(set(labels)) != len(labels)
             or (ballot and not all(PRINTED.fullmatch(request[name]) for name in BALLOT))
             or not re.fullmatch(r'https?://[^\s/?#]+/[^\s?#]*', request['url'])
             or not re.fullmatch(r'https?://[^\s/?#]+/[^\s?#]*', request['oobi'])):
@@ -103,10 +105,18 @@ def expires_at(request):
 
 
 async def verified_signature(lockbox, request, signature):
-    """Resolve the verifier's OOBI and check its signature over the SAID (@79df3rjz)."""
-    other = await lockbox.add_other(oobi=request['oobi'])
-    if other.aid != request['verifier']:
-        raise _refuse(REQUEST_SIGNATURE, "The verifier's OOBI does not establish the verifier AID.")
+    """Check the verifier's signature over the SAID against its current key state (@79df3rjz).
+
+    The key state comes from the OOBI the operator resolved for that verifier when trusting it,
+    refreshed now; the OOBI the request names is never fetched, because until the signature
+    verifies the request is anybody's (Codex on #2).
+    """
+    try:
+        other = lockbox.facet(aid=request['verifier'])
+        await other.refresh()
+    except BakoboError:
+        raise _refuse(VERIFIER_UNKNOWN, "This wallet has no current key state for that verifier. "
+                      "Resolve its OOBI when configuring it as trusted.", 409) from None
     try:
         verify(aid=request['verifier'], data=request['d'].encode(), signature=signature,
                evidence=Evidence(parts=(Segment(stream=other.kel(), source=None),)))
@@ -152,6 +162,19 @@ async def deliver(request, *, grant, oobi, client=None):
     if not isinstance(answer, dict):
         raise _refuse(ANSWER_FORMAT, 'The verifier answered with something other than JSON.', 502)
     return answer
+
+
+def conveyed(far, sad_of):
+    """The claim values carried with a grant in its far credentials, which travel in full."""
+    found = {}
+    for acdc, _ in far or ():
+        sad = sad_of(acdc)
+        found.update(disclosed(sad))
+        section = sad.get('a')
+        if isinstance(section, dict):
+            found.update({name: value for name, value in section.items()
+                          if name not in ('d', 'u', 'i', 'rd', 'dt') and isinstance(value, str)})
+    return found
 
 
 def disclosed(sad):

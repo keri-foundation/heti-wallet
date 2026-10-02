@@ -329,6 +329,8 @@ class Holder:
         if request is not None:
             result['request'] = request
             result['disclosed'] = presentation.disclosed(_sad(reduced))
+            # Far credentials travel in full, so their claims leave too; the page shows them.
+            result['conveyed'] = presentation.conveyed(grant_args.get('far'), _sad)
         self._previews[token] = (time.monotonic() + 300, result)
         return dict(result)
 
@@ -386,6 +388,8 @@ class Holder:
         """Freeze the grant that would answer a held request, and say what it discloses."""
         pending = self._requests.get(token)
         request = pending['request']
+        if presentation.expires_at(request) <= self.clock():
+            raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
         return self.preview(said, pending['level'], request['verifier'],
                             message=presentation.binding(request), request=token)
 
@@ -399,6 +403,8 @@ class Holder:
                 raise WalletError(presentation.PREVIEW_MISMATCH,
                                   'Preview this request before answering it.', 404)
             pending = self._requests.get(token)
+            if presentation.expires_at(pending['request']) <= self.clock():
+                raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
             if not facet.oobis:
                 raise WalletError(presentation.HOLDER_OOBI,
                                   'A witnessless holder has no OOBI a verifier could resolve.', 409)
@@ -415,11 +421,24 @@ class Holder:
                       'receipt': None}
             if 'packet' in request:
                 result['receipt'] = await self._receipt(facet, request, answer, exchange)
-            state = await facet.anchor(seals=({'d': exchange},))
-            result['seal'] = {'said': exchange, 'sn': state.sn}
+            result['seal'] = await self._sealed(facet, exchange)
             # Spent only once answered, receipted and sealed; until then it can be previewed again.
             self._requests.pop(token)
             return result
+
+    @staticmethod
+    async def _sealed(facet, exchange):
+        """Anchor a digest seal of the exchange, and prove it landed (@0kjzhg54).
+
+        heti's anchor first settles an earlier event still short of its witnesses and returns
+        without writing the new seal, so the KEL is read back and the anchor retried once.
+        """
+        for _ in range(2):
+            state = await facet.anchor(seals=({'d': exchange},))
+            if exchange.encode() in facet.kel():
+                return {'said': exchange, 'sn': state.sn}
+        raise WalletError(presentation.SEAL_PENDING,
+                          'The exchange is not sealed in the holder KEL yet. Retrying may help.', 503)
 
     async def _receipt(self, facet, request, answer, exchange):
         offered = answer.get('receipt')

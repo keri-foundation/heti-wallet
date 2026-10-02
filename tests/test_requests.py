@@ -133,13 +133,39 @@ async def test_a_request_signed_by_anyone_but_the_named_verifier_is_refused(tmp_
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
         assert _code(caught) == presentation.REQUEST_SIGNATURE
-        f.kels[forger.aid] = forger
-        elsewhere = f'http://127.0.0.1:{f.oobi_port}/oobi/{forger.aid}/controller'
+
+
+async def test_the_request_oobi_is_never_fetched(tmp_path, monkeypatch):
+    """Codex on #2: a forged request naming a trusted AID must not make the wallet fetch."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f)
+        fetched = []
+        monkeypatch.setattr(f.box, 'add_other', lambda **kw: fetched.append(kw))
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
-                             oobi=elsewhere)
+                             oobi='http://169.254.169.254/latest/meta-data/',
+                             signer=await f.verifier_box.mint(witnesses=(), toad=0))
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
-        assert _code(caught) == presentation.REQUEST_SIGNATURE
+        assert _code(caught) == presentation.REQUEST_SIGNATURE and fetched == []
+
+
+async def test_a_trusted_verifier_with_no_key_state_here_is_refused(tmp_path):
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f)
+        stranger = await f.verifier_box.mint(witnesses=(), toad=0)
+        f.wallet.verifiers[stranger.aid] = 'Unresolved'
+        text, request = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+                                   signer=stranger, tamper=None)
+        payload = json.loads(text)
+        payload['request']['verifier'] = stranger.aid
+        from keri.core.coring import Saider
+        from keri.kering import Kinds
+        payload['request']['d'] = ''
+        _, payload['request'] = Saider.saidify(sad=payload['request'], label='d', kind=Kinds.json)
+        payload['signature'] = stranger.sign(data=payload['request']['d'].encode()).decode()
+        with pytest.raises(WalletError) as caught:
+            await f.wallet.take_request(json.dumps(payload))
+        assert _code(caught) == presentation.VERIFIER_UNKNOWN
 
 
 @pytest.mark.parametrize('disclose,code', [
@@ -331,7 +357,8 @@ def _good():
     lambda r: r.update(disclose='givenName'), lambda r: r.update(url='ftp://x/y'),
     lambda r: r.update(oobi='nope'), lambda r: r.update(nonce=7), lambda r: r.update(nonce=''),
     lambda r: r.update(election='E', packet='bad packet'), lambda r: r.pop('nonce'),
-    lambda r: r.update(extra='x'), lambda r: r.update(d='x')])
+    lambda r: r.update(extra='x'), lambda r: r.update(d='x'),
+    lambda r: r.update(disclose=[{}]), lambda r: r.update(disclose=[['a']])])
 def test_malformed_requests_are_refused_by_shape(change):
     request = _good()
     change(request)
@@ -381,3 +408,66 @@ def test_disclosed_reads_only_expanded_values():
     assert presentation.disclosed({'A': ['E', {'i': 'h'}, {'d': 'x', 'u': 'y', 'ageOver21': True},
                                          'Ewithheld']}) == {'ageOver21': True}
     assert presentation.disclosed({'a': 'Ecompact'}) == {}
+
+
+async def test_a_request_that_expires_while_pending_is_not_delivered(tmp_path, reachable):
+    """Codex on #2: expiry is checked again at preview and at answer."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f, reachable)
+        await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        summary = await f.wallet.take_request(text)
+        preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
+        f.wallet.clock = lambda: presentation.expires_at(
+            json.loads(text)['request']) + 1
+        with pytest.raises(WalletError) as caught:
+            await f.wallet.answer(summary['token'], preview['token'])
+        assert _code(caught) == presentation.REQUEST_EXPIRED
+        with pytest.raises(WalletError) as caught:
+            f.wallet.request_preview(summary['token'], summary['credentials'][0])
+        assert _code(caught) == presentation.REQUEST_EXPIRED
+        assert clerk.answers == []
+
+
+async def test_the_core_far_credential_is_shown_as_conveyed(tmp_path):
+    """Codex on #2: the page promises to show everything approval sends."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f)
+        schema, core = await admitted_core(f)
+        text, _ = clerk.mint(schema=schema)
+        summary = await f.wallet.take_request(text)
+        preview = f.wallet.request_preview(summary['token'], core)
+        assert preview['conveyed'] == {'agency': 'Utah Department of Government Operations'}
+
+
+async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp_path, reachable,
+                                                                            monkeypatch):
+    """Codex on #2: heti's anchor may only settle an earlier event; the seal must be read back."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f, reachable)
+        await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
+        calls = []
+        original = produce.OwnFacet.anchor
+
+        async def settles_first(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == 1:
+                return self.key_state
+            return await original(self, **kwargs)
+        monkeypatch.setattr(produce.OwnFacet, 'anchor', settles_first)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        summary = await f.wallet.take_request(text)
+        preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
+        result = await f.wallet.answer(summary['token'], preview['token'])
+        assert len(calls) == 2 and result['seal']['said'].encode() in f.wallet.facet.kel()
+
+        async def never(self, **kwargs):
+            return self.key_state
+        monkeypatch.setattr(produce.OwnFacet, 'anchor', never)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+                             nonce='m' * 22)
+        summary = await f.wallet.take_request(text)
+        preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
+        with pytest.raises(WalletError) as caught:
+            await f.wallet.answer(summary['token'], preview['token'])
+        assert _code(caught) == presentation.SEAL_PENDING and caught.value.status == 503

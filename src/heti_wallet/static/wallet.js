@@ -177,6 +177,7 @@ action('request-preview', async () => {
   requestPreview = result;
   $('request-disclosed').replaceChildren();
   for (const [name, value] of Object.entries(result.disclosed)) definition(name, value);
+  for (const [name, value] of Object.entries(result.conveyed || {})) definition(`${name} (carried with it, from the issuer's own credential)`, value);
   $('request-disclosure').hidden = false;
 });
 action('approve', async () => {
