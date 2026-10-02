@@ -414,7 +414,7 @@ wheels = [
 [[package]]
 name = "heti"
 version = "0.0.0"
-source = { git = "ssh://git@github.com/bakobo/heti?rev=1b2c9b2cc9e6c09cd4f45ea8311cf250bd06e42d#1b2c9b2cc9e6c09cd4f45ea8311cf250bd06e42d" }
+source = { git = "ssh://git@github.com/bakobo/heti?rev=f82b8126dca1e77ed1f3e6c8e7dc02b588abe6aa#f82b8126dca1e77ed1f3e6c8e7dc02b588abe6aa" }
 dependencies = [
     { name = "bakobo-errors" },
     { name = "fiki" },
@@ -451,7 +451,7 @@ requires-dist = [
     { name = "bakobo-errors" },
     { name = "falcon", specifier = ">=4.2" },
     { name = "fiki" },
-    { name = "heti", git = "ssh://git@github.com/bakobo/heti?rev=1b2c9b2cc9e6c09cd4f45ea8311cf250bd06e42d" },
+    { name = "heti", git = "ssh://git@github.com/bakobo/heti?rev=f82b8126dca1e77ed1f3e6c8e7dc02b588abe6aa" },
     { name = "keri" },
     { name = "uvicorn", specifier = ">=0.52.4" },
 ]
@@ -468,7 +468,7 @@ dev = [
 [[package]]
 name = "hio"
 version = "0.7.20"
-source = { git = "https://github.com/bakobo/hio?rev=7b0350eab3115f42cd6be5dee2b203d052a320aa#7b0350eab3115f42cd6be5dee2b203d052a320aa" }
+source = { git = "https://github.com/bakobo/hio?rev=f818517b4bac749fda17bff3ed504962df6c99c2#f818517b4bac749fda17bff3ed504962df6c99c2" }
 dependencies = [
     { name = "blake3" },
     { name = "cbor2" },
@@ -611,7 +611,7 @@ wheels = [
 [[package]]
 name = "keri"
 version = "2.1.0.dev1"
-source = { git = "https://github.com/bakobo/keripy?rev=35fb1980cffb6da32f21a88829eda7c8bfd80028#35fb1980cffb6da32f21a88829eda7c8bfd80028" }
+source = { git = "https://github.com/bakobo/keripy?rev=429edc9a4256617de1f5d6ec48dea4d21ed48872#429edc9a4256617de1f5d6ec48dea4d21ed48872" }
 dependencies = [
     { name = "apispec" },
     { name = "blake3" },
