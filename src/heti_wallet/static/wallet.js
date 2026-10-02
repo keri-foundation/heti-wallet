@@ -60,9 +60,15 @@ async function refresh() {
   $('credentials').replaceChildren();
   for (const item of credentials.credentials || credentials) {
     const said = typeof item === 'string' ? item : item.said;
-    $('credentials').append(button(said, async () => {
+    const row = document.createElement('div');
+    $('credentials').append(row);
+    row.append(button(said, async () => {
       selected = said; invalidate(); renderCredential(await api(`credentials/${encodeURIComponent(said)}`)); $('detail-panel').hidden = false;
     }));
+    if (item.used) {
+      const note = document.createElement('span'); note.textContent = ' (copy presented before)';
+      row.append(note);
+    }
   }
 }
 $('pair').addEventListener('submit', async event => {
@@ -76,6 +82,7 @@ $('pair').addEventListener('submit', async event => {
   } catch (error) { show('status', error.message); }
 });
 action('identity', async () => show('identity-result', await api('identity', 'POST', {})));
+action('copies', async () => show('copies-result', await api('copies', 'POST', {count: Number($('copy-count').value)})));
 action('registries', async () => show('identity-result', await api('registries', 'POST', {count: Number($('count').value)})));
 action('receive', async () => {
   const file = $('grant').files[0];

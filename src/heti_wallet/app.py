@@ -163,6 +163,12 @@ class Registries(Resource):
         resp.media = await self.holder.registries(data['count'])
 
 
+class Copies(Resource):
+    async def on_post(self, req, resp):
+        data = fields(req,{'count':lambda v:type(v) is int and 1 <= v <= 16})
+        resp.media = await self.holder.copies(data['count'])
+
+
 class Inbox(Resource):
     async def on_get(self, req, resp):
         resp.media = self.holder.inbox()
@@ -256,7 +262,8 @@ def create_app(holder, *, port=7433, pairing_code=None, branding=None):
         app.add_route(url,Static(path.read_bytes(),mimetypes.guess_type(path)[0] or 'application/octet-stream'))
     app.add_route('/branding.json',Static(json.dumps(brand).encode(),'application/json'))
     app.add_route(BASE+'/pair',Pairing(boundary))
-    for path, resource in [('/identity',Identity),('/registries',Registries),('/inbox',Inbox),
+    for path, resource in [('/identity',Identity),('/registries',Registries),('/copies',Copies),
+                           ('/inbox',Inbox),
                            ('/inbox/{identifier}',Decide),('/credentials',Credentials),
                            ('/credentials/{said}',Detail),('/credentials/{said}/recheck',Recheck),
                            ('/credentials/{said}/preview',Preview),('/present',Present),

@@ -11,6 +11,7 @@ from heti.anchored import produce
 from heti_wallet import requests as presentation
 from heti_wallet.errors import WalletError
 from heti_wallet.holder import AGE_SCHEMA, GENUS, _sad
+from tests.test_copies import _age_to
 from tests.clerk import CORE_VALUES, ROLL, Clerk, admitted_core, request_text
 from tests.fixtures import VALUES, wallet_fixture
 
@@ -263,7 +264,11 @@ async def test_delivery_failures_are_named_and_the_request_survives(tmp_path, re
         assert (_code(caught), caught.value.status) == (code, status)
         if code == presentation.REFUSED and 'answered' in caught.value.message:
             assert 'e.state.conflict.presentation.answered.f' in caught.value.message
-        assert f.wallet.request_preview(summary['token'], summary['credentials'][0])['token']
+        # The request survives, but the copy is spent: the grant may have reached the verifier
+        # (@43nxfelu), so another preview of it is refused rather than re-sent.
+        with pytest.raises(WalletError) as spent:
+            f.wallet.request_preview(summary['token'], summary['credentials'][0])
+        assert _code(spent) == 'e.state.missing.unused-copy.f'
 
 
 async def test_delivery_through_a_real_client_reaches_the_url(tmp_path, reachable, monkeypatch):
@@ -463,6 +468,15 @@ async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         result = await f.wallet.answer(summary['token'], preview['token'])
         assert len(calls) == 2 and result['seal']['said'].encode() in f.wallet.facet.kel()
+
+        # The first answer spent the primary copy (@43nxfelu); a fresh copy answers this one.
+        monkeypatch.setattr(produce.OwnFacet, 'anchor', original)
+        copy, = await f.wallet.copies(1)
+        f.kels[copy['aid']] = f.box.facet(aid=copy['aid'])
+        await f.verifier_box.add_other(
+            oobi=f"http://127.0.0.1:{f.oobi_port}/oobi/{copy['aid']}/controller")
+        grant, _ = await _age_to(f, copy['aid'])
+        await f.wallet.decide(f.wallet.receive(grant), 'admit')
 
         async def never(self, **kwargs):
             return self.key_state
