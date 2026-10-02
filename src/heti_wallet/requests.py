@@ -193,6 +193,8 @@ def disclosed(sad):
         for name, block in section.items():
             if isinstance(block, dict) and 'value' in block:
                 found[name] = block['value']
+            elif name == 'primary' and isinstance(block, bool):
+                found[name] = block  # a plain field of Sam's Core, so it travels (@ir7w5etd)
     aggregate = sad.get('A')
     if isinstance(aggregate, list):
         for block in aggregate[2:]:

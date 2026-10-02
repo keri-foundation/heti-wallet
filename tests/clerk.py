@@ -24,7 +24,8 @@ AGENCY_SCHEMA = scheming.Schemer(sed={'$id': '', 'type': 'object', 'properties':
           'required': ['agency']}}, 'required': ['a']}).raw
 CORE_VALUES = {
     'givenName': 'private-core-given', 'middleName': 'private-core-middle',
-    'familyName': 'private-core-family', 'birthDate': '1988-04-05',
+    'familyName': 'private-core-family', 'nameSuffix': 'private-core-suffix',
+    'birthDate': '1988-04-05',
     'facialImageProof': 'private-core-photo', 'legalPresenceStatus': 'private-core-status',
     'issuedDate': '2026-09-21', 'expirationDate': '2027-09-21',
 }
@@ -112,7 +113,9 @@ async def admitted_core(f):
     agent = await (await utah.create_registry()).issue(schema=agency,
         attributes={'agency': 'Utah Department of Government Operations'}, issuee=f.issuer.aid)
     core = await f.registry.issue(schema=core_schema,
-        attributes={name: {'value': value} for name, value in CORE_VALUES.items()},
+        # Sam Smith's Core (keripy 9a8b7aa7): a plain primary flag, then one block per claim.
+        attributes={'primary': False,
+                    **{name: {'value': value} for name, value in CORE_VALUES.items()}},
         issuee=f.wallet.facet.aid,
         edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency, 'o': 'I2I'}},
         rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)

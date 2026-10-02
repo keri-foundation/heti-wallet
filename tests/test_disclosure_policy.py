@@ -5,11 +5,19 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures import AGE_AS_OF, AGE_THRESHOLDS, CORE_SCHEMA_SAID, wallet_fixture
+from tests.fixtures import (AGE_OPERATORS, AGE_THRESHOLDS, CORE_SCHEMA_SAID, age_aggregate,
+                            wallet_fixture)
 
 
-AGE_SCHEMA_SAID = 'EOZgLvehWuTl_lOJjEX7sEqsif1jrk9f_H10_p85r65H'
+AGE_SCHEMA_SAID = 'EH-ZOEzzWm5hw351zL3IBJiEMDnJiKrv17lQp2JFj8Sb'
 DATA = Path(__file__).parent / 'data'
+
+
+def _age_sample():
+    """Sam Smith's Age vector for Guy, its rules compacted as the wallet requires."""
+    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    return sample
 
 
 def test_vendored_schemas_match_published_saids():
@@ -58,28 +66,29 @@ def test_legacy_demo_policy_refuses_added_edge_or_rules(section):
 def test_age_policy_refuses_unexpected_metadata_or_claims(fault, expected):
     from heti_wallet.errors import WalletError
     from heti_wallet.holder import _disclosure_args
-    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample = _age_sample()
     if fault == 'wrong-operator':
-        sample['e']['identity']['o'] = 'I2I'
+        sample['e']['coreIdentity']['o'] = 'E1E'
     elif fault == 'wrong-edge-schema':
-        sample['e']['identity']['s'] = AGE_SCHEMA_SAID
+        sample['e']['coreIdentity']['s'] = AGE_SCHEMA_SAID
     elif fault == 'expanded-rules':
         sample['r'] = {'d': sample['r'], 'l': 'The holder has another private claim.'}
     elif fault == 'bare-claim':
         sample['A'][2] = sample['A'][2]['d']
     else:
-        sample['A'][6]['ageOver21'] = 'true'
+        next(block for block in sample['A'] if isinstance(block, dict)
+             and 'over21' in block)['over21'] = 'true'
     with pytest.raises(WalletError) as caught:
         _disclosure_args(AGE_SCHEMA_SAID, sample, 'over-21')
     assert caught.value.code == expected
 
 
 @pytest.mark.parametrize('path', [('e', 'd'), ('e', 'u'),
-    ('e', 'identity', 'd'), ('e', 'identity', 'u'), ('e', 'identity', 'n')])
+    ('e', 'coreIdentity', 'd'), ('e', 'coreIdentity', 'u'), ('e', 'coreIdentity', 'n')])
 def test_age_policy_refuses_plaintext_in_required_edge_identifiers(path):
     from heti_wallet.errors import WalletError
     from heti_wallet.holder import _disclosure_args
-    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample = _age_sample()
     target = sample
     for part in path[:-1]:
         target = target[part]
@@ -92,7 +101,7 @@ def test_age_policy_refuses_plaintext_in_required_edge_identifiers(path):
 def test_age_policy_refuses_non_string_edge_nonce():
     from heti_wallet.errors import WalletError
     from heti_wallet.holder import _disclosure_args
-    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample = _age_sample()
     sample['e']['u'] = None
     with pytest.raises(WalletError) as caught:
         _disclosure_args(AGE_SCHEMA_SAID, sample, 'over-21')
@@ -139,14 +148,15 @@ def test_core_compact_policy_accepts_digest_presentation_registry():
     sample = json.loads((DATA / 'sedi-core.example.json').read_text())
     sample['r'] = sample['r']['d']
     sample['a']['rd'] = Diger(ser=b'presentation registry').qb64
+    sample['a']['primary'] = False  # a shareable copy; Sam's vector is Guy's management copy
     assert _disclosure_args(CORE_SCHEMA_SAID, sample, 'compact') == {'conceal': ['a']}
 
 
-@pytest.mark.parametrize('missing', ['ageOver13', 'ageOver21', 'asOf'])
+@pytest.mark.parametrize('missing', ['over13', 'over21', 'issuedDate', 'expirationDate'])
 def test_age_policy_refuses_missing_published_block(missing):
     from heti_wallet.errors import WalletError
     from heti_wallet.holder import _disclosure_args
-    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample = _age_sample()
     sample['A'] = [block for block in sample['A'] if not isinstance(block, dict) or missing not in block]
     with pytest.raises(WalletError):
         _disclosure_args(AGE_SCHEMA_SAID, sample, 'over-21')
@@ -157,23 +167,24 @@ async def test_reordered_aggregate_selects_age_over_21_by_label(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         original = _sad(f.age.acdc)
         names = list(AGE_THRESHOLDS)
-        names.remove('ageOver21')
-        names.insert(0, 'ageOver21')
+        names.remove('over21')
+        names.insert(0, 'over21')
         reordered = await f.registry.issue(schema=AGE_SCHEMA_SAID,
-            aggregate=[{'asOf': AGE_AS_OF}, *({name: AGE_THRESHOLDS[name]} for name in names)],
+            aggregate=age_aggregate(names),
             issuee=f.wallet.facet.aid,
-            edge={'identity': {'n': original['e']['identity']['n'], 's': CORE_SCHEMA_SAID, 'o': 'E1E'}},
+            edge={'coreIdentity': {'n': original['e']['coreIdentity']['n'], 's': CORE_SCHEMA_SAID,
+                                   'o': AGE_OPERATORS}},
             rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
         sad = _sad(reordered.acdc)
         selected = next(i for i, block in enumerate(sad['A'])
-                        if isinstance(block, dict) and 'ageOver21' in block)
-        assert selected == 3
+                        if isinstance(block, dict) and 'over21' in block)
+        assert selected == 4  # after the AGID, the issuee and Sam's two date blocks
         await f.wallet.decide(f.wallet.receive(f.issuer.grant(
             issuance=reordered, recipient=f.wallet.facet.aid)), 'admit')
         preview = f.wallet.preview(sad['d'], 'over-21', f.verifier.aid)
         result = await f.verifier.admit(grant=base64.b64decode(preview['grant']), recency=0.001)
         disclosed = _sad(result.acdc)
-        assert disclosed['A'][selected]['ageOver21'] is True
+        assert disclosed['A'][selected]['over21'] is True
         assert all(isinstance(block, str) for i, block in enumerate(disclosed['A'])
                    if i not in (0, 1, selected))
 
@@ -181,6 +192,57 @@ async def test_reordered_aggregate_selects_age_over_21_by_label(tmp_path):
 async def test_age_fixture_does_not_label_demo_identity_as_published_core(tmp_path):
     from heti_wallet.holder import _sad
     async with wallet_fixture(tmp_path) as fixture:
-        linked_said = _sad(fixture.age.acdc)['e']['identity']['n']
+        linked_said = _sad(fixture.age.acdc)['e']['coreIdentity']['n']
         assert linked_said != _sad(fixture.identity.acdc)['d']
         assert linked_said == fixture.unverified_core_said
+
+
+def test_core_primary_is_envelope_and_must_be_a_boolean():
+    """Sam Smith's Core carries primary; it is never revealed by a level (@ir7w5etd)."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import DISCLOSURE_POLICIES, _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    sample['a']['primary'] = False  # a shareable copy
+    assert all('primary' not in labels
+               for labels in DISCLOSURE_POLICIES[CORE_SCHEMA_SAID]['levels'].values())
+    assert _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')['conceal'][0] == 'a/middleName'
+    sample['a']['primary'] = 'yes'
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, 'compact')
+    assert caught.value.code == 'e.input.range.disclosure-claims.f'
+
+
+@pytest.mark.parametrize('level', ['compact', 'voter-roll'])
+def test_a_management_core_is_never_disclosed(level):
+    """Codex on #3: primary is a plain field, so it travels with an expanded Core; a true one is
+    the SMAID's management copy, which only the State should see (@ir7w5etd)."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import MANAGEMENT_CORE, _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    assert sample['a']['primary'] is True  # Sam's vector for Guy is his management copy
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, level)
+    assert caught.value.code == MANAGEMENT_CORE == 'e.rule.disclosure.management-core.f'
+
+
+def test_a_core_without_primary_cannot_be_shown_to_be_shareable():
+    """Codex on #3: absence is not false; the guard fails closed (@ir7w5etd)."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    del sample['a']['primary']
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')
+    assert caught.value.code == 'e.input.range.disclosure-claims.f'
+
+
+def test_the_page_lists_primary_because_it_travels():
+    """Codex on #3: a plain primary rides with an expanded Core, so the page names it."""
+    from heti_wallet import requests as presentation
+    assert presentation.disclosed({'a': {'d': 'E', 'primary': False,
+                                         'givenName': {'d': 'E', 'u': 'n', 'value': 'Guy'},
+                                         'familyName': 'Ewithheld'}}) == \
+        {'primary': False, 'givenName': 'Guy'}

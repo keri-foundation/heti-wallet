@@ -173,7 +173,7 @@ async def test_the_ballot_packet_is_read_from_an_image_and_answered_in_the_brows
                 disclosed = await page.locator('#request-disclosed').text_content()
                 for name in ROLL:
                     assert CORE_VALUES[name] in disclosed
-                for name in ('middleName', 'facialImageProof', 'legalPresenceStatus'):
+                for name in ('middleName', 'nameSuffix', 'facialImageProof', 'legalPresenceStatus'):
                     assert CORE_VALUES[name] not in disclosed
                 await page.locator('#approve').click()
                 await expect(page.locator('#answer-summary')).to_contain_text('receipted packet PKT-417')

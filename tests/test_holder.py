@@ -1,6 +1,6 @@
 import base64
 import pytest
-from tests.fixtures import wallet_fixture, VALUES, AGE_AS_OF, AGE_THRESHOLDS
+from tests.fixtures import wallet_fixture, VALUES, AGE_DATES, AGE_THRESHOLDS
 from heti_wallet.holder import Holder
 from heti_wallet.errors import WalletError
 
@@ -29,7 +29,7 @@ async def test_receive_list_detail_recheck_and_registries(tmp_path):
 
 
 @pytest.mark.parametrize('level,index,revealed', [('compact', 0, []),
-    ('photo-without-birthdate', 0, ['facialImageProof']), ('over-21', 1, ['ageOver21'])])
+    ('photo-without-birthdate', 0, ['facialImageProof']), ('over-21', 1, ['over21'])])
 async def test_preview_is_exact_presentation_and_verifier_store_has_no_withheld_values(tmp_path, level, index, revealed):
     async with wallet_fixture(tmp_path) as f:
         item = f.wallet.receive(f.grants[index])
@@ -45,7 +45,7 @@ async def test_preview_is_exact_presentation_and_verifier_store_has_no_withheld_
             if name in VALUES:
                 assert VALUES[name].encode() in result.acdc
             else:
-                assert b'"ageOver21":true' in result.acdc
+                assert b'"over21":true' in result.acdc
         for name, value in VALUES.items():
             if name not in revealed:
                 assert value.encode() not in wire
@@ -53,16 +53,17 @@ async def test_preview_is_exact_presentation_and_verifier_store_has_no_withheld_
                 for file in (tmp_path / 'verifier').rglob('*'):
                     if file.is_file():
                         assert value.encode() not in file.read_bytes()
-        for claim in ('asOf', *(name for name in AGE_THRESHOLDS if name != 'ageOver21')):
+        for claim in (*AGE_DATES, *(name for name in AGE_THRESHOLDS if name != 'over21')):
             assert f'"{claim}"'.encode() not in wire
             assert f'"{claim}"'.encode() not in result.acdc
-        assert AGE_AS_OF.encode() not in wire
-        assert AGE_AS_OF.encode() not in result.acdc
+        for date in AGE_DATES.values():
+            assert date.encode() not in wire
+            assert date.encode() not in result.acdc
         for file in (tmp_path / 'verifier').rglob('*'):
             if file.is_file():
-                assert AGE_AS_OF.encode() not in file.read_bytes()
+                assert not any(date.encode() in file.read_bytes() for date in AGE_DATES.values())
                 for claim, value in AGE_THRESHOLDS.items():
-                    if claim != 'ageOver21':
+                    if claim != 'over21':
                         assert f'"{claim}":{str(value).lower()}'.encode() not in file.read_bytes()
 
 

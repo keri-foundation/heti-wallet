@@ -52,9 +52,11 @@ async def test_the_ballot_flow_discloses_the_roll_keeps_the_receipt_and_seals_th
         assert summary['disclose'] == ROLL
 
         preview = f.wallet.request_preview(summary['token'], core)
-        assert preview['disclosed'] == {name: CORE_VALUES[name] for name in ROLL}
+        # Sam's plain primary travels with the expanded Core, so the page names it (@ir7w5etd).
+        assert preview['disclosed'] == {'primary': False,
+                                        **{name: CORE_VALUES[name] for name in ROLL}}
         wire = base64.b64decode(preview['grant'])
-        for name in ('middleName', 'facialImageProof', 'legalPresenceStatus'):
+        for name in ('middleName', 'nameSuffix', 'facialImageProof', 'legalPresenceStatus'):
             assert CORE_VALUES[name].encode() not in wire
         before = f.wallet.facet.key_state.sn
 
@@ -63,7 +65,8 @@ async def test_the_ballot_flow_discloses_the_roll_keeps_the_receipt_and_seals_th
         message, _ = clerk.answers[0]
         assert message == {'request': request['d'], 'nonce': request['nonce']}
         assert result['answer']['grant'] == exchange
-        assert result['answer']['disclosed'] == {name: CORE_VALUES[name] for name in ROLL}
+        assert result['answer']['disclosed'] == {'primary': False,
+                                                 **{name: CORE_VALUES[name] for name in ROLL}}
         receipt = result['receipt']
         assert (receipt['election'], receipt['packet'], receipt['issuer']) == (
             'UT-2026-GEN', 'PKT-1', clerk.facet.aid)
@@ -80,11 +83,11 @@ async def test_an_age_request_answers_without_a_receipt(tmp_path, reachable):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, reachable)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         assert summary['level'] == 'over-21' and 'packet' not in summary
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
-        assert preview['disclosed'] == {'ageOver21': True}
+        assert preview['disclosed'] == {'over21': True}
         result = await f.wallet.answer(summary['token'], preview['token'])
         assert result['receipt'] is None and result['seal']['said'] == result['answer']['grant']
 
@@ -95,7 +98,7 @@ async def test_an_untrusted_verifier_is_refused_before_anything_is_fetched(tmp_p
         f.wallet.verifiers = {}
         fetched = []
         monkeypatch.setattr(f.box, 'add_other', lambda **kw: fetched.append(kw))
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
         assert _code(caught) == presentation.VERIFIER_UNTRUSTED and caught.value.status == 403
@@ -107,7 +110,7 @@ async def test_an_expired_request_is_refused_before_anything_is_fetched(tmp_path
         clerk = await _setup(f)
         fetched = []
         monkeypatch.setattr(f.box, 'add_other', lambda **kw: fetched.append(kw))
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                              expires=datetime.now(timezone.utc) - timedelta(seconds=1))
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
@@ -117,7 +120,7 @@ async def test_an_expired_request_is_refused_before_anything_is_fetched(tmp_path
 async def test_a_tampered_request_fails_its_said(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f)
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'],
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'],
                              tamper=lambda request: request.update(packet='PKT-2'))
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
@@ -128,7 +131,7 @@ async def test_a_request_signed_by_anyone_but_the_named_verifier_is_refused(tmp_
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f)
         forger = await f.verifier_box.mint(witnesses=(), toad=0)
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                              signer=forger)
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
@@ -141,7 +144,7 @@ async def test_the_request_oobi_is_never_fetched(tmp_path, monkeypatch):
         clerk = await _setup(f)
         fetched = []
         monkeypatch.setattr(f.box, 'add_other', lambda **kw: fetched.append(kw))
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                              oobi='http://169.254.169.254/latest/meta-data/',
                              signer=await f.verifier_box.mint(witnesses=(), toad=0))
         with pytest.raises(WalletError) as caught:
@@ -154,7 +157,7 @@ async def test_a_trusted_verifier_with_no_key_state_here_is_refused(tmp_path):
         clerk = await _setup(f)
         stranger = await f.verifier_box.mint(witnesses=(), toad=0)
         f.wallet.verifiers[stranger.aid] = 'Unresolved'
-        text, request = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+        text, request = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                                    signer=stranger, tamper=None)
         payload = json.loads(text)
         payload['request']['verifier'] = stranger.aid
@@ -195,7 +198,7 @@ async def test_the_photo_level_is_still_refused_for_core(tmp_path):
 async def test_a_request_for_a_credential_the_wallet_lacks_is_refused(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f)
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
         assert _code(caught) == presentation.CREDENTIAL_NONE
@@ -205,7 +208,7 @@ async def test_a_witnessless_holder_cannot_deliver(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         with pytest.raises(WalletError) as caught:
@@ -217,7 +220,7 @@ async def test_an_answer_needs_a_preview_of_that_request(tmp_path, reachable):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, reachable)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         said = summary['credentials'][0]
         plain = f.wallet.preview(said, 'over-21', clerk.facet.aid)
@@ -251,7 +254,7 @@ async def test_delivery_failures_are_named_and_the_request_survives(tmp_path, re
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, reachable)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         f.wallet.client = client()
@@ -267,7 +270,7 @@ async def test_delivery_through_a_real_client_reaches_the_url(tmp_path, reachabl
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, reachable)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         made = []
@@ -405,8 +408,8 @@ def test_pending_requests_are_bounded_and_expire():
 def test_disclosed_reads_only_expanded_values():
     assert presentation.disclosed({'a': {'d': 'x', 'givenName': {'d': 'y', 'u': 'z', 'value': 'G'},
                                          'birthDate': 'Ewithheld'}}) == {'givenName': 'G'}
-    assert presentation.disclosed({'A': ['E', {'i': 'h'}, {'d': 'x', 'u': 'y', 'ageOver21': True},
-                                         'Ewithheld']}) == {'ageOver21': True}
+    assert presentation.disclosed({'A': ['E', {'i': 'h'}, {'d': 'x', 'u': 'y', 'over21': True},
+                                         'Ewithheld']}) == {'over21': True}
     assert presentation.disclosed({'a': 'Ecompact'}) == {}
 
 
@@ -415,7 +418,7 @@ async def test_a_request_that_expires_while_pending_is_not_delivered(tmp_path, r
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, reachable)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         f.wallet.clock = lambda: presentation.expires_at(
@@ -455,7 +458,7 @@ async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp
                 return self.key_state
             return await original(self, **kwargs)
         monkeypatch.setattr(produce.OwnFacet, 'anchor', settles_first)
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         result = await f.wallet.answer(summary['token'], preview['token'])
@@ -464,7 +467,7 @@ async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp
         async def never(self, **kwargs):
             return self.key_state
         monkeypatch.setattr(produce.OwnFacet, 'anchor', never)
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None,
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                              nonce='m' * 22)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
@@ -486,7 +489,7 @@ async def test_a_configured_oobi_resolves_a_verifier_the_lockbox_has_not_met(tmp
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f, preload=False)
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         with pytest.raises(WalletError) as unknown:
             await f.wallet.take_request(text)
         assert _code(unknown) == presentation.VERIFIER_UNKNOWN
@@ -515,6 +518,6 @@ async def test_a_configured_oobi_is_used_even_when_the_verifier_is_already_known
             return await original(**kwargs)
         monkeypatch.setattr(f.box, 'add_other', watched)
         f.wallet.verifier_oobis = {clerk.facet.aid: clerk.oobi}
-        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         await f.wallet.take_request(text)
         assert used == [clerk.oobi]

@@ -11,10 +11,21 @@ from keri.core import Diger, scheming
 VALUES = {'givenName': 'Sam-private-given', 'familyName': 'Smith-private-family',
           'birthDate': '1990-02-03', 'facialImageProof': 'photo-private-proof'}
 PASSCODE = '0123456789abcdefghijk'
-AGE_AS_OF = '2026-07-14'
-AGE_THRESHOLDS = {'ageOver13': True, 'ageOver16': True, 'ageOver18': True,
-                  'ageOver21': True, 'ageOver55': False, 'ageOver65': False}
-CORE_SCHEMA_SAID = 'ELNhZbCUiafPrMFnL2vRGEjylRu8zug-3M-goUft8bfh'
+AGE_DATES = {'issuedDate': '2026-07-14T00:00:00.000000+00:00',
+             'expirationDate': '2027-07-14T00:00:00.000000+00:00'}
+AGE_AS_OF = AGE_DATES['issuedDate']
+AGE_THRESHOLDS = {'over13': True, 'over14': True, 'over15': True, 'over16': True, 'over18': True,
+                  'over21': True, 'over40': False, 'over62': False, 'over65': False,
+                  'over67': False, 'over70': False}
+CORE_SCHEMA_SAID = 'EAyyREL1r5OL8Z9HGl47df26rn_JRLsC7PVDBH5RtwLs'
+AGE_OPERATORS = ['E1E', 'NI2I']
+
+
+def age_aggregate(names=None):
+    """Sam Smith's Age blocks (keripy 9a8b7aa7): both dates, then every threshold."""
+    names = list(AGE_THRESHOLDS) if names is None else names
+    return [*({name: value} for name, value in AGE_DATES.items()),
+            *({name: AGE_THRESHOLDS[name]} for name in names)]
 
 
 def published_schema(name):
@@ -58,9 +69,10 @@ async def wallet_fixture(path):
         # prevents the test from mislabeling the demo identity as published Core.
         unverified_core_said = Diger(ser=b'unverified-sedi-core-fixture').qb64
         age = await registry.issue(schema=age_id,
-            aggregate=[{'asOf': AGE_AS_OF}, *({name: value} for name, value in AGE_THRESHOLDS.items())],
+            aggregate=age_aggregate(),
             issuee=wallet.facet.aid,
-            edge={'identity': {'n': unverified_core_said, 's': CORE_SCHEMA_SAID, 'o': 'E1E'}},
+            edge={'coreIdentity': {'n': unverified_core_said, 's': CORE_SCHEMA_SAID,
+                                   'o': AGE_OPERATORS}},
             rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
         kels = {issuer.aid: issuer, wallet.facet.aid: wallet.facet}
 
