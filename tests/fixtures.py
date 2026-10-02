@@ -17,12 +17,12 @@ AGE_AS_OF = AGE_DATES['issuedDate']
 AGE_THRESHOLDS = {'over13': True, 'over14': True, 'over15': True, 'over16': True, 'over18': True,
                   'over21': True, 'over40': False, 'over62': False, 'over65': False,
                   'over67': False, 'over70': False}
-CORE_SCHEMA_SAID = 'EAyyREL1r5OL8Z9HGl47df26rn_JRLsC7PVDBH5RtwLs'
+CORE_SCHEMA_SAID = 'ECxPtf9IpBUT1pRZK4eaLA8O2jlc1oXYioYjcHo09eUC'
 AGE_OPERATORS = ['E1E', 'NI2I']
 
 
 def age_aggregate(names=None):
-    """Sam Smith's Age blocks (keripy 9a8b7aa7): both dates, then every threshold."""
+    """Sam Smith's Age blocks (keripy 80f77b73): both dates, then every threshold."""
     names = list(AGE_THRESHOLDS) if names is None else names
     return [*({name: value} for name, value in AGE_DATES.items()),
             *({name: AGE_THRESHOLDS[name]} for name in names)]

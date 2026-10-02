@@ -246,3 +246,17 @@ def test_the_page_lists_primary_because_it_travels():
                                          'givenName': {'d': 'E', 'u': 'n', 'value': 'Guy'},
                                          'familyName': 'Ewithheld'}}) == \
         {'primary': False, 'givenName': 'Guy'}
+
+
+def test_a_wards_core_with_its_guardians_group_is_not_disclosed():
+    """The Core policy names only utahAgent; a ward's guardianship links are never disclosed."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    sample['a']['primary'] = False
+    sample['e']['guardians'] = {'d': 'E', 'u': 'n', 'o': 'OR', 'first': {'d': 'E', 'u': 'n',
+                                'n': 'E', 's': 'E', 'o': 'NI2I'}}
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')
+    assert caught.value.code == 'e.input.range.disclosure-sections.f'

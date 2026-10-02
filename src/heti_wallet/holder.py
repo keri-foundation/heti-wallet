@@ -43,9 +43,9 @@ PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
 AGE_SCHEMA = 'EH-ZOEzzWm5hw351zL3IBJiEMDnJiKrv17lQp2JFj8Sb'
-CORE_SCHEMA = 'EAyyREL1r5OL8Z9HGl47df26rn_JRLsC7PVDBH5RtwLs'
+CORE_SCHEMA = 'ECxPtf9IpBUT1pRZK4eaLA8O2jlc1oXYioYjcHo09eUC'
 DEMO_IDENTITY_SCHEMA = 'EJpYQnX52pXO1j6jdDpfDjQqPbS9TNgRdbjjMOu4L-3A'
-# Sam Smith's Age and Core at keripy 9a8b7aa7 (@ir7w5etd).
+# Sam Smith's Age and Core at keripy 80f77b73, the frozen pin (@ekpb66e2; Age's shape @ir7w5etd).
 AGE_DATES = ('issuedDate', 'expirationDate')
 AGE_CLAIMS = (*AGE_DATES, 'over13', 'over14', 'over15', 'over16', 'over18', 'over21', 'over40',
               'over62', 'over65', 'over67', 'over70')
