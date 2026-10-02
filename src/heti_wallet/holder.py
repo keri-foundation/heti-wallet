@@ -66,6 +66,15 @@ DISCLOSURE_POLICIES = {
 }
 
 
+def _events(kel):
+    """Each key event's fields, in order, from a KEL stream whose attachments are CESR text."""
+    position = 0
+    while (start := kel.find(b'{"v":"KERI', position)) >= 0:
+        serder = serdering.SerderKERI(raw=kel[start:])
+        yield serder.sad
+        position = start + serder.size
+
+
 def _sad(acdc):
     return serdering.SerderACDC(raw=acdc.removeprefix(GENUS)).sad
 
@@ -241,14 +250,15 @@ class Holder:
 
     @staticmethod
     def _used(facet):
-        """Whether this copy has answered: its KEL anchors more than its registries (@43nxfelu).
+        """Whether this copy has answered: its KEL anchors a digest-only seal (@43nxfelu).
 
-        Each registry the wallet incepts anchors one interaction event, and each answer anchors
-        one more, the digest seal of its exchange, before the grant leaves. The KEL is the record,
-        so nothing beside the lockbox can be lost or rolled back.
+        Every answer anchors the digest seal of its exchange before the grant leaves, and the
+        wallet anchors that shape for nothing else, so the KEL is the record and nothing beside
+        the lockbox can be lost or rolled back.
         """
-        interactions = sum(1 for event in facet.events() if event.ilk == 'ixn')
-        return interactions > len(facet.registries())
+        return any(isinstance(seal, dict) and set(seal) == {'d'}
+                   for sad in _events(facet.kel()) if sad.get('t') == 'ixn'
+                   for seal in sad.get('a', ()))
 
     @property
     def used(self):
@@ -485,6 +495,9 @@ class Holder:
         request = pending['request']
         if presentation.expires_at(request) <= self.clock():
             raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
+        if self._entry(said).schema != request['schema']:
+            raise WalletError(presentation.REQUEST_LEVEL,
+                              'That credential is not of the schema the request asks for.')
         if self._holder_of(said).aid in self.used:
             raise WalletError(COPY_SPENT, 'That copy has been presented before. Choose another.', 409)
         return self.preview(said, pending['level'], request['verifier'],

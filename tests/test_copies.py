@@ -190,3 +190,27 @@ async def test_answer_refuses_a_copy_spent_after_its_preview(tmp_path, reachable
             await f.wallet.answer(summary['token'], preview['token'])
         assert caught.value.code == 'e.state.missing.unused-copy.f'
         assert clerk.answers == []
+
+
+async def test_an_interrupted_registry_does_not_unspend_a_copy(tmp_path, monkeypatch):
+    """Codex on #4: the spent record is the digest-only seal itself, not an event count."""
+    async with wallet_fixture(tmp_path) as f:
+        copy, = await f.wallet.copies(1)
+        await _spend(f, copy['aid'])
+        facet = f.box.facet(aid=copy['aid'])
+        monkeypatch.setattr(type(facet), 'registries', lambda self: (1, 2, 3, 4))
+        assert copy['aid'] in f.wallet.used
+
+
+async def test_a_request_preview_must_use_the_requested_schema(tmp_path, reachable):
+    """Copilot on #4: a credential of another schema cannot answer under a shared level name."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f, reachable)
+        await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
+        await f.wallet.decide(f.wallet.receive(f.grants[0]), 'admit')
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
+        summary = await f.wallet.take_request(text)
+        other = [row['said'] for row in f.wallet.credentials() if row['schema'] != AGE_SCHEMA][0]
+        with pytest.raises(WalletError) as caught:
+            f.wallet.request_preview(summary['token'], other)
+        assert caught.value.code == presentation.REQUEST_LEVEL
