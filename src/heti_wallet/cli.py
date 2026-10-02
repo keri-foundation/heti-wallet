@@ -54,7 +54,8 @@ def main(argv=None):
                 address = None
             if (address is None or address.scheme not in ("http", "https") or not address.netloc
                     or address.username or address.password or address.query
-                    or address.fragment or f"/oobi/{aid}/" not in address.path + "/"):
+                    or address.fragment
+                    or not (address.path + "/").startswith(f"/oobi/{aid}/")):
                 parser.error("trusted verifier OOBI")
             verifier_oobis[aid] = oobi
         verifiers[aid] = name

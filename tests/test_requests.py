@@ -499,3 +499,22 @@ async def test_a_configured_oobi_resolves_a_verifier_the_lockbox_has_not_met(tmp
         assert _code(other) == presentation.VERIFIER_UNKNOWN
         f.wallet.verifier_oobis = {clerk.facet.aid: clerk.oobi}
         assert (await f.wallet.take_request(text))['level'] == 'over-21'
+
+
+async def test_a_configured_oobi_is_used_even_when_the_verifier_is_already_known(tmp_path,
+                                                                                monkeypatch):
+    """Codex on #2: the operator's OOBI, not whatever source was stored earlier."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f)
+        await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
+        used = []
+        original = f.box.add_other
+
+        async def watched(**kwargs):
+            used.append(kwargs['oobi'])
+            return await original(**kwargs)
+        monkeypatch.setattr(f.box, 'add_other', watched)
+        f.wallet.verifier_oobis = {clerk.facet.aid: clerk.oobi}
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        await f.wallet.take_request(text)
+        assert used == [clerk.oobi]

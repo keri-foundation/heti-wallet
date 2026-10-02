@@ -112,17 +112,16 @@ async def verified_signature(lockbox, request, signature, configured=None):
     verifies the request is anybody's (Codex on #2).
     """
     try:
-        try:
-            other = lockbox.facet(aid=request['verifier'])
-        except BakoboError:
-            if configured is None:
-                raise
-            # The operator's OOBI for this verifier, never the request's (Codex on #2).
+        if configured is not None:
+            # The operator's OOBI for this verifier, never the request's, and always it when one
+            # is configured, so a stale stored source cannot stand in for it (Codex on #2).
             other = await lockbox.add_other(oobi=configured)
             if other.aid != request['verifier']:
                 raise _refuse(VERIFIER_UNKNOWN, "The OOBI configured for that verifier names a "
                               "different AID.", 409) from None
-        await other.refresh()
+        else:
+            other = lockbox.facet(aid=request['verifier'])
+            await other.refresh()
     except BakoboError:
         raise _refuse(VERIFIER_UNKNOWN, "This wallet has no current key state for that verifier. "
                       "Resolve its OOBI when configuring it as trusted.", 409) from None
