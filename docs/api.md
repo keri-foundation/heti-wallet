@@ -18,6 +18,7 @@ Every route below begins with `/v1/holder`. JSON request bodies require `Content
 | --- | --- | --- |
 | POST `/identity` | `{}` | Holder `aid` and `oobis` array; restores or creates the wallet facet using the startup witness posture. |
 | POST `/registries` | `{"count":1}` (1–16) | Presentation registry SAIDs. |
+| POST `/copies` | `{"count":2}` (1–16) | New holder copies: each an `aid`, its `oobis` and one presentation `registry`, with the primary holder's witness posture, for the State to issue a bulk copy to. |
 | POST `/inbox` | Raw grant bytes, 1 byte–1 MiB | Opaque inbox `id`. |
 | GET `/inbox` | None | Inbox IDs and byte sizes. |
 | POST `/inbox/{id}` | `{"decision":"admit"}` or `"spurn"` | Decision and base64 receipt. Admission re-verifies through heti. |
@@ -51,3 +52,7 @@ Errors use named codes and `application/problem+json`, with retryability in the 
 ## Validation
 
 `nice -n 19 ionice -c 3 uv run pytest` enforces 100% Python branch coverage. The suite includes a registered-route census scanning real current/next holder keys in responses and logs, isolated-verifier disclosure scans, auth refusals, concurrent-operation regressions, and five actual Chromium cold starts. The tests provision schemas and public issuer/holder evidence via a local fixture server; real deployment needs corresponding evidence configuration and delivery. Remote CI needs the dependency reader secret to fetch private heti.
+
+## Holder copies
+
+The State issues SEDI copies in bulk, each to its own holder AID, so that two presentations share nothing a verifier could join on. The wallet therefore holds copies (`POST /copies`) beside its primary holder, admits each grant with the facet it is addressed to, and lists each credential with the `holder` AID that holds it and whether that copy is `used`. Every answer to a signed request spends its copy: the AID is recorded as used before the grant leaves, in `<lockbox>.used-copies.json`, and a used copy is never offered for a request again; when none is left, `/requests` refuses with `e.state.missing.unused-copy.f`. The plain preview-and-present path is the operator's manual tool and is not restricted (`this.i` @43nxfelu).

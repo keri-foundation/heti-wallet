@@ -16,6 +16,7 @@ CODE = 'pair-secret'
 class Holder:
     async def identity(self): return {'aid': 'public'}
     async def registries(self, count): return [str(i) for i in range(count)]
+    async def copies(self, count): return [{'aid': str(i)} for i in range(count)]
     def inbox(self): return []
     def receive(self, grant): return {'id': 'inbox'}
     async def decide(self, id, decision): return {'decision': decision}
@@ -58,6 +59,7 @@ def test_pair_once_and_signed_routes(client):
     key = pair(client)
     assert request(client,BASE+'/pair','POST',{'code':CODE,'aid':key.aid}).status_code == 409
     paths = [(BASE+'/identity','POST',{}),(BASE+'/registries','POST',{'count':2}),
+             (BASE+'/copies','POST',{'count':2}),
              (BASE+'/inbox','GET',None),(BASE+'/inbox','POST',b'grant'),
              (BASE+'/inbox/id','POST',{'decision':'admit'}),
              (BASE+'/credentials','GET',None),(BASE+'/credentials/said','GET',None),
@@ -110,7 +112,7 @@ def test_auth_refusals(client):
     assert request(client,BASE+'/identity','POST',b'{}',headers=signed).status_code==400
 
 
-@pytest.mark.parametrize('path,body', [('/identity',{'x':1}),('/registries',{'count':True}),('/registries',{'count':0}),('/registries',{'count':33}),('/registries',{'count':'1'}),('/inbox/id',{'decision':'x'}),('/present',{'token':[]}),('/present',{'token':''}),('/present',{'token':'x'*257}),('/credentials/s/preview',{'level':'x','recipient':'a'}),('/credentials/s/preview',{'level':'compact'}),('/identity',[]),('/identity',b'no'),('/requests',{'payload':''}),('/requests',{'payload':'x'*4097}),('/requests',{'payload':7}),('/requests/t/preview',{'said':''}),('/requests/t/answer',{})])
+@pytest.mark.parametrize('path,body', [('/identity',{'x':1}),('/registries',{'count':True}),('/registries',{'count':0}),('/registries',{'count':33}),('/registries',{'count':'1'}),('/copies',{'count':0}),('/copies',{'count':17}),('/inbox/id',{'decision':'x'}),('/present',{'token':[]}),('/present',{'token':''}),('/present',{'token':'x'*257}),('/credentials/s/preview',{'level':'x','recipient':'a'}),('/credentials/s/preview',{'level':'compact'}),('/identity',[]),('/identity',b'no'),('/requests',{'payload':''}),('/requests',{'payload':'x'*4097}),('/requests',{'payload':7}),('/requests/t/preview',{'said':''}),('/requests/t/answer',{})])
 def test_bad_inputs(client,path,body):
     k=pair(client)
     assert request(client,BASE+path,'POST',body,k).status_code==400

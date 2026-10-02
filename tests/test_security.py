@@ -66,6 +66,7 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
         api = {
             (BASE + suffix, method) for suffix, method in (
                 ('/pair', 'POST'), ('/identity', 'POST'), ('/registries', 'POST'),
+                ('/copies', 'POST'),
                 ('/inbox', 'GET'), ('/inbox', 'POST'), ('/inbox/{identifier}', 'POST'),
                 ('/credentials', 'GET'), ('/credentials/{said}', 'GET'),
                 ('/credentials/{said}/recheck', 'POST'),
@@ -129,6 +130,7 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
 
             assert (await post(BASE + '/identity', {})).status_code == 200
             assert (await post(BASE + '/registries', {'count': 1})).status_code == 200
+            assert (await post(BASE + '/copies', {'count': 1})).status_code == 200
             assert (await call(BASE + '/inbox')).status_code == 200
 
             for grant in fixture.grants:

@@ -1,6 +1,8 @@
 """A bounded holder session composing heti's public credential verbs."""
 import asyncio
 import base64
+import json
+import os
 import secrets
 import time
 
@@ -34,6 +36,9 @@ FAR_EVIDENCE_MISSING = 'e.state.missing.disclosure-far-evidence.f'
 FAR_CLAIMS_UNSUPPORTED = 'e.input.range.disclosure-far-claims.f'
 PREVIEWS_FULL = 'e.self.resource.disclosure-previews.r'
 PREVIEW_MISSING = 'e.state.missing.disclosure-preview.f'
+COPY_COUNT = 'e.input.range.copy-count.f'
+COPY_SPENT = 'e.state.missing.unused-copy.f'
+USED_CORRUPT = 'e.self.corrupt.used-copies.f'
 REGISTRYLESS = 'e.state.unsupported.registryless-disclosure.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
@@ -192,7 +197,7 @@ class Holder:
     """One holder facet and process-lifetime inbox and frozen disclosure previews."""
 
     def __init__(self, lockbox, *, witness_oobis=(), toad=0, verifiers=None, clock=time.time,
-                 client=None, verifier_oobis=None):
+                 client=None, verifier_oobis=None, used_path=None):
         self.lockbox = lockbox
         self.witness_oobis = tuple(witness_oobis)
         self.toad = toad
@@ -203,6 +208,9 @@ class Holder:
         self.client = client
         self._requests = presentation.Pending()
         self.facet = None
+        # @43nxfelu: holder copies already presented in an answer, kept beside the lockbox.
+        self.used_path = used_path
+        self.used = self._load_used()
         self._operation_lock = asyncio.Lock()
         self._inbox = {}
         self._previews = {}
@@ -233,6 +241,68 @@ class Holder:
             raise WalletError(IDENTITY_MISSING, 'Create the holder identity first.', status=409)
         return self.facet
 
+    # --- holder copies (@43nxfelu) ---
+
+    def _load_used(self):
+        if self.used_path is None or not os.path.exists(self.used_path):
+            return set()
+        try:
+            with open(self.used_path, encoding='utf-8') as source:
+                listed = json.load(source)
+            if not isinstance(listed, list) or not all(isinstance(aid, str) for aid in listed):
+                raise ValueError('not a list of AIDs')
+        except (OSError, ValueError):
+            raise WalletError(USED_CORRUPT, 'The record of presented holder copies cannot be read.',
+                              status=500) from None
+        return set(listed)
+
+    def _spend(self, aid):
+        """Record a holder copy as presented, durably, before its grant leaves."""
+        self.used.add(aid)
+        if self.used_path is not None:
+            temporary = f'{self.used_path}.tmp'
+            with open(temporary, 'w', encoding='utf-8') as sink:
+                json.dump(sorted(self.used), sink)
+            os.replace(temporary, self.used_path)
+
+    def _facets(self):
+        """The primary holder and every copy, in the order they were made."""
+        primary = self._ready()
+        copies = [facet for facet in self.lockbox.facets()
+                  if isinstance(facet, produce.OwnFacet) and (facet.alias or '').startswith('wallet-copy-')]
+        return [primary, *sorted(copies, key=lambda facet: int(facet.alias.rsplit('-', 1)[1]))]
+
+    def _owner(self, aid):
+        for facet in self._facets():
+            if facet.aid == aid:
+                return facet
+        return None
+
+    async def copies(self, count):
+        """Mint ``count`` holder AIDs with the primary's witness posture, each with a registry."""
+        if type(count) is not int or not 1 <= count <= 16:
+            raise WalletError(COPY_COUNT, 'Copy count must be an integer from 1 through 16.')
+        async with self._operation_lock:
+            primary = self._ready()
+            state = primary.key_state
+            made = []
+            start = len(self._facets())
+            for index in range(start, start + count):
+                facet = await self.lockbox.mint(witnesses=tuple(state.witnesses),
+                                                toad=state.witness_threshold,
+                                                alias=f'wallet-copy-{index}')
+                registry = await facet.create_registry()
+                made.append({'aid': facet.aid, 'oobis': list(facet.oobis),
+                             'registry': registry.regid})
+            return made
+
+    @staticmethod
+    def _recipient(grant):
+        try:
+            return serdering.SerderKERI(raw=grant.removeprefix(GENUS)).sad.get('ri')
+        except (KeriError, ValueError, KeyError, TypeError):
+            return None
+
     async def registries(self, count):
         if type(count) is not int or not 1 <= count <= 16:
             raise WalletError(REGISTRY_COUNT, 'Registry count must be an integer from 1 through 16.')
@@ -259,6 +329,8 @@ class Holder:
             if identifier not in self._inbox:
                 raise WalletError(INBOX_MISSING, 'The inbox item does not exist.', status=404)
             grant = self._inbox[identifier]
+            # The facet the grant is addressed to; heti refuses one addressed to nobody here.
+            facet = self._owner(self._recipient(grant)) or facet
             if decision == 'admit':
                 result = await facet.admit(grant=grant, recency=0.001)
                 if isinstance(result, produce.HeldGrant):
@@ -273,22 +345,32 @@ class Holder:
             del self._inbox[identifier]
             return {'decision': decision, 'receipt': base64.b64encode(receipt).decode('ascii')}
 
+    def _held(self):
+        return [(facet, entry) for facet in self._facets()
+                for entry in facet.credentials(role='held')]
+
     def credentials(self):
-        return [self._render(entry) for entry in self._ready().credentials(role='held')]
+        return [self._render(entry, facet) for facet, entry in self._held()]
 
     def _entry(self, said):
-        for entry in self._ready().credentials(role='held'):
+        for _, entry in self._held():
             if entry.said == said:
                 return entry
         raise WalletError(CREDENTIAL_MISSING, 'The credential is not held by this wallet.', status=404)
 
-    @staticmethod
-    def _render(entry):
+    def _holder_of(self, said):
+        for facet, entry in self._held():
+            if entry.said == said:
+                return facet
+        raise WalletError(CREDENTIAL_MISSING, 'The credential is not held by this wallet.', status=404)
+
+    def _render(self, entry, facet):
         return {'said': entry.said, 'schema': entry.schema, 'issuer': entry.issuer,
-                'issuee': entry.issuee, 'blocks': _blocks(_sad(entry.acdc))}
+                'issuee': entry.issuee, 'holder': facet.aid, 'used': facet.aid in self.used,
+                'blocks': _blocks(_sad(entry.acdc))}
 
     def detail(self, said):
-        return self._render(self._entry(said))
+        return self._render(self._entry(said), self._holder_of(said))
 
     async def recheck(self, said):
         entry = self._entry(said)
@@ -301,7 +383,7 @@ class Holder:
             if entry.schema == CORE_SCHEMA:
                 raise WalletError(FAR_EVIDENCE_MISSING,
                                   'The verified Core far evidence is unavailable in this wallet session.', status=409)
-            verdict = await self.facet.recheck(said=said, recency=0.001)
+            verdict = await self._holder_of(said).recheck(said=said, recency=0.001)
         return {'said': verdict.said, 'state': verdict.state}
 
     def preview(self, said, level, recipient, *, message='', request=None):
@@ -335,7 +417,7 @@ class Holder:
         grant_args = {'acdc': reduced, 'tel': entry.tel, 'recipient': recipient, 'message': message}
         if far and entry.schema == CORE_SCHEMA:
             grant_args['far'] = far
-        grant = self.facet.grant(**grant_args)
+        grant = self._holder_of(said).grant(**grant_args)
         token = secrets.token_urlsafe(24)
         result = {'token': token, 'said': said, 'level': level, 'recipient': recipient,
                   'grant': base64.b64encode(grant).decode('ascii')}
@@ -374,11 +456,16 @@ class Holder:
         level = self._level(request)
         await presentation.verified_signature(self.lockbox, request, signature,
                                               self.verifier_oobis.get(request['verifier']))
-        held = [entry.said for entry in facet.credentials(role='held')
-                if entry.schema == request['schema'] and entry.issuee == facet.aid]
-        if not held:
+        matching = [(holder, entry) for holder, entry in self._held()
+                    if entry.schema == request['schema'] and entry.issuee == holder.aid]
+        if not matching:
             raise WalletError(presentation.CREDENTIAL_NONE,
                               'This wallet holds no credential the request asks about.', 404)
+        # @43nxfelu: only copies never presented in an answer are offered.
+        held = [entry.said for holder, entry in matching if holder.aid not in self.used]
+        if not held:
+            raise WalletError(COPY_SPENT, 'Every copy that could answer has been presented '
+                              'before. Ask the State for more copies.', 409)
         token = secrets.token_urlsafe(24)
         self._requests.add(token, {'request': request, 'level': level})
         summary = {'token': token, 'verifier': {'aid': request['verifier'], 'name': name},
@@ -404,18 +491,23 @@ class Holder:
         request = pending['request']
         if presentation.expires_at(request) <= self.clock():
             raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
+        if self._holder_of(said).aid in self.used:
+            raise WalletError(COPY_SPENT, 'That copy has been presented before. Choose another.', 409)
         return self.preview(said, pending['level'], request['verifier'],
                             message=presentation.binding(request), request=token)
 
     async def answer(self, token, preview_token):
         """Deliver the frozen grant, then keep any receipt and seal the exchange."""
         async with self._operation_lock:
-            facet = self._ready()
+            self._ready()
             self._prune()
             frozen = self._previews.get(preview_token)
             if frozen is None or frozen[1].get('request') != token:
                 raise WalletError(presentation.PREVIEW_MISMATCH,
                                   'Preview this request before answering it.', 404)
+            facet = self._holder_of(frozen[1]['said'])
+            if facet.aid in self.used:
+                raise WalletError(COPY_SPENT, 'That copy has been presented before.', 409)
             pending = self._requests.get(token)
             if presentation.expires_at(pending['request']) <= self.clock():
                 raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
@@ -425,6 +517,8 @@ class Holder:
             request = pending['request']
             grant = base64.b64decode(self.present(preview_token)['grant'])
             exchange = presentation.grant_said(grant, GENUS)
+            # Spent before the grant leaves: a failed delivery may still have reached the verifier.
+            self._spend(facet.aid)
             answer = await presentation.deliver(request, grant=grant, oobi=facet.oobis[0],
                                                 client=self.client)
             if answer.get('request') != request['d'] or answer.get('grant') != exchange:
