@@ -78,3 +78,28 @@ Limit Core compact far cargo to a flat agency proof = decision:
   id: 4lpinaiy
   why: >
     A Core compact grant must carry its I2I far credential in full, so an arbitrary far credential could expose personal claims despite concealing Core's own attribute section. For this demonstration, allow that regrant only when the verified far bundle is one edge-free credential with a flat agency string and no other claim fields; refuse richer far credentials by name before signing. This accepts a deliberately narrow Utah-agent proof while a published agency schema and broader far-disclosure policy are unavailable. Admission still accepts a valid richer chain; the restriction applies to what the wallet promises under its compact disclosure level.
+
+Answer a verifier's signed request, checked before anything is disclosed = decision:
+  id: 79df3rjz
+  why: >
+    The mail-in ballot act (sedi-summit plan MB) and the wallet act (M6) both start with a relying party's request, not a verifier AID typed by hand: imbu mints a JSON request naming its AID and OOBI, the URL answers go to, a schema and claim labels, a single-use nonce and an expiry, names it by SAID and signs the SAID (imbu docs/presentations.md). The wallet takes the request as pasted or scanned text, bounded to 4 KiB, and checks it in this order before disclosing anything: the shape and the SAID; that the verifier AID is one the operator trusts by explicit startup configuration (--trust-verifier AID=name), refused before any fetch otherwise; the expiry by the holder's clock; that the requested schema and labels are exactly one allowlisted level of a credential this wallet holds; and only then the verifier's OOBI and its signature over the SAID against its current key state. The page shows the verifier's configured name, its AID, the election and packet if any, and exactly the values the preview's reduced credential carries. A preview answering a request signs a grant to the verifier whose message is exactly {"request":SAID,"nonce":nonce}, which is what binds the presentation to that request. Rejected trusting any valid signature: a forged packet signed by the forger's own AID would verify perfectly, so the trust decision has to be the operator's list. Rejected letting a request name arbitrary labels: a request is untrusted input until verified, and even a trusted verifier asks only within a level this wallet already allows. Tradeoff: the operator has to know the verifiers before the demo, which for a county clerk is a fact the demo can state.
+
+Add a voter-roll disclosure level for SEDI Core = decision:
+  id: 89dqyj0h
+  why: >
+    Matching a mail-in ballot packet to the voter roll needs the voter's given name, family name and birth date, and nothing else (plan MB). Core gains a voter-roll level revealing exactly those three claim blocks and concealing middle name, photo, legal presence status and both dates. It carries the same flat agency far credential the compact level does (@4lpinaiy), and it is the only Core level beside compact; the photo level stays refused.
+
+Deliver the answer from the holder service, never from the page = decision:
+  id: 85ywqfgf
+  why: >
+    The page is same-origin with the holder service and sends no CORS, so it cannot post to a verifier, and should not: the request's signed URL is where the frozen grant goes, with the holder's own witness OOBI, and the holder service posts it, bounds the answer to 1 MiB and 30 seconds, and reads it as untrusted JSON. A witnessless holder has no OOBI a verifier could resolve, so it refuses to deliver by name. Rejected returning the grant for the page to deliver: it would need CORS on every verifier and would put the answer's receipt in the page before the holder service had checked it.
+
+Keep the clerk's receipt and seal the exchange in the holder's KEL = decision:
+  id: 0kjzhg54
+  why: >
+    When the answer carries a sedi-ballot-receipt grant, the wallet admits it through heti, which verifies the clerk's signature and registry evidence, and then keeps it only if its issuer is the request's verifier, its schema is the pinned sedi-ballot-receipt SAID, its issuee is this holder, and its request, exchange, election and packet are this request's and this grant's; otherwise it forgets the credential and refuses by name. The exchange SAID it compares is computed from the grant bytes the wallet itself signed, never read from the verifier's answer. It then anchors a digest seal of that grant SAID in the holder's KEL, so the holder's witnesses timestamp the presentation independently of the clerk's clock (plan MB); a holder short of its witness receipts reports that as retryable rather than claiming a seal.
+
+Read QR codes in the page with BarcodeDetector, a vendored jsQR fallback, upload and paste = decision:
+  id: 7d02ufq3
+  why: >
+    The voter holds the printed packet up to the laptop's camera. BarcodeDetector is used where the browser has it, which Chromium on Linux does not, so jsQR 1.4.0 (Apache-2.0) is vendored unmodified with its provenance, as fiki is, and decodes camera frames and uploaded images in the page. The camera is reached with getUserMedia, which loopback permits as a secure context; image upload is decoded with createImageBitmap and a canvas, and pasting the text is the last fallback. Whatever is decoded is untrusted text that the holder service bounds and verifies before anything is shown as the verifier's. Rejected decoding in the holder service: it would need an image library there and would carry camera frames across the boundary for no gain. The headless harness feeds the QR as an uploaded image; the webcam path is for the live presenter.
