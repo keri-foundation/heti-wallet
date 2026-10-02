@@ -471,3 +471,11 @@ async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp
         with pytest.raises(WalletError) as caught:
             await f.wallet.answer(summary['token'], preview['token'])
         assert _code(caught) == presentation.SEAL_PENDING and caught.value.status == 503
+
+
+def test_conveyed_reads_expanded_far_claims_and_skips_compact_ones():
+    sads = {b'one': {'a': {'d': 'x', 'i': 'E', 'agency': 'Utah', 'rd': 'Er'}},
+            b'two': {'a': 'Ecompact'}}
+    assert presentation.conveyed([(b'one', None), (b'two', b'tel')], sads.__getitem__) == {
+        'agency': 'Utah'}
+    assert presentation.conveyed(None, sads.__getitem__) == {}
