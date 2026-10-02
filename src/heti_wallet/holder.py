@@ -538,7 +538,8 @@ class Holder:
             if 'packet' in request:
                 result['receipt'] = await self._receipt(facet, request, answer, exchange)
             result['seal'] = seal
-            # Spent only once answered, receipted and sealed; until then it can be previewed again.
+            # The request itself is spent only once answered and receipted; its copy was spent
+            # by the seal above, so a retry has to come from another copy (@43nxfelu).
             self._requests.pop(token)
             return result
 

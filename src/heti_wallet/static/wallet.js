@@ -60,13 +60,15 @@ async function refresh() {
   $('credentials').replaceChildren();
   for (const item of credentials.credentials || credentials) {
     const said = typeof item === 'string' ? item : item.said;
-    if (item.used) {
-      const note = document.createElement('span'); note.textContent = ' (copy presented before)';
-      $('credentials').append(note);
-    }
-    $('credentials').append(button(said, async () => {
+    const row = document.createElement('div');
+    $('credentials').append(row);
+    row.append(button(said, async () => {
       selected = said; invalidate(); renderCredential(await api(`credentials/${encodeURIComponent(said)}`)); $('detail-panel').hidden = false;
     }));
+    if (item.used) {
+      const note = document.createElement('span'); note.textContent = ' (copy presented before)';
+      row.append(note);
+    }
   }
 }
 $('pair').addEventListener('submit', async event => {
