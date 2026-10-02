@@ -114,3 +114,74 @@ async def test_browser_cold_start(tmp_path, cold_start):
             server.should_exit = True
             await task
             sock.close()
+
+
+def _qr_png(text):
+    import io
+
+    import segno
+    out = io.BytesIO()
+    segno.make(text, error='m', micro=False).save(out, kind='png', scale=6, border=4)
+    return out.getvalue()
+
+
+async def test_the_ballot_packet_is_read_from_an_image_and_answered_in_the_browser(
+        tmp_path, monkeypatch):
+    """Act 4c's wallet half (@7d02ufq3): the QR arrives as an uploaded image, as the harness feeds it."""
+    from heti.anchored import produce
+    from heti_wallet.app import create_app
+    from tests.clerk import CORE_VALUES, ROLL, Clerk, admitted_core
+
+    async with wallet_fixture(tmp_path) as fixture:
+        monkeypatch.setattr(produce.OwnFacet, 'oobis', property(lambda self: (
+            f'http://127.0.0.1:{fixture.oobi_port}/oobi/{self.aid}/controller',)))
+        clerk = await Clerk(fixture).setup()
+        fixture.wallet.verifiers = {clerk.facet.aid: 'Salt Lake County Clerk'}
+        fixture.wallet.client = clerk.client()
+        schema, core = await admitted_core(fixture)
+        text, _ = clerk.mint(schema=schema, election='UT-2026-GEN', packet='PKT-417')
+        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(packet='PKT-9'))
+        sock = socket.socket()
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+        app = create_app(fixture.wallet, port=port, pairing_code='ballot-pairing-code')
+        server = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=port,
+                                             log_level='critical', access_log=False))
+        task = asyncio.create_task(server.serve(sockets=[sock]))
+        try:
+            async with async_playwright() as playwright:
+                browser = await playwright.chromium.launch()
+                page = await browser.new_page()
+                await page.goto(f'http://127.0.0.1:{port}')
+                await page.locator('#code').fill('ballot-pairing-code')
+                await page.get_by_role('button', name='Pair wallet', exact=True).click()
+                await expect(page.locator('#wallet')).to_be_visible()
+
+                await page.locator('#qr-image').set_input_files({'name': 'forged.png',
+                    'mimeType': 'image/png', 'buffer': _qr_png(forged)})
+                await expect(page.locator('#status')).to_contain_text('e.proof.presentation-request.said.f')
+                await expect(page.locator('#request-panel')).to_be_hidden()
+
+                await page.locator('#qr-image').set_input_files({'name': 'packet.png',
+                    'mimeType': 'image/png', 'buffer': _qr_png(text)})
+                await expect(page.locator('#request-panel')).to_be_visible()
+                await expect(page.locator('#request-verifier')).to_contain_text('Salt Lake County Clerk')
+                await expect(page.locator('#request-packet-id')).to_have_text('PKT-417')
+                await expect(page.locator('#request-asks')).to_have_text(', '.join(ROLL))
+                await page.locator('#request-preview').click()
+                await expect(page.locator('#request-disclosure')).to_be_visible()
+                disclosed = await page.locator('#request-disclosed').text_content()
+                for name in ROLL:
+                    assert CORE_VALUES[name] in disclosed
+                for name in ('middleName', 'facialImageProof', 'legalPresenceStatus'):
+                    assert CORE_VALUES[name] not in disclosed
+                await page.locator('#approve').click()
+                await expect(page.locator('#answer-summary')).to_contain_text('receipted packet PKT-417')
+                await expect(page.locator('#answer-summary')).to_contain_text('sealed in your key history')
+                await page.screenshot(path='/tmp/heti-wallet-ballot.png', full_page=True)
+                await browser.close()
+            assert len(clerk.answers) == 1
+        finally:
+            server.should_exit = True
+            await task
+            sock.close()

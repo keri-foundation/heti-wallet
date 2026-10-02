@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heti wallet</title><link rel="icon" href="/static/brand/trustmark.svg"><link rel="stylesheet" href="/static/wallet.css"><script type="module" src="/static/wallet.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Heti wallet</title><link rel="icon" href="/static/brand/trustmark.svg"><link rel="stylesheet" href="/static/wallet.css"><script src="/static/jsqr/jsQR.js"></script><script type="module" src="/static/wallet.js"></script></head>
 <body><main>
 <header><img id="brand-logo" src="/static/brand/logo.svg" alt="Bakobo"><h1 id="brand-name">Heti wallet</h1></header><p>A local wallet. Review what you share before presenting it.</p>
 <p id="status" role="status">Enter the pairing code printed by your holder service.</p>
@@ -8,10 +8,25 @@
 <section id="wallet" hidden>
 <h2>Holder</h2><button id="identity">Create holder identity</button><pre id="identity-result"></pre>
 <label>Presentation registries <input id="count" type="number" min="1" max="10" value="3"></label><button id="registries">Create registries</button>
+<h2>Answer a request</h2>
+<p>Scan the code on a verifier's request, such as the return envelope of a mail-in ballot packet. Nothing is disclosed until you approve.</p>
+<button id="scan">Scan with camera</button><button id="stop-scan" hidden>Stop camera</button>
+<label>QR image <input id="qr-image" type="file" accept="image/*"></label>
+<details><summary>Paste the request text instead</summary><textarea id="request-text" rows="4" cols="60"></textarea><button id="read-request">Read request</button></details>
+<video id="camera" hidden playsinline muted></video>
+<section id="request-panel" hidden>
+<h3>Request from <span id="request-verifier"></span></h3>
+<p id="request-packet" hidden>Election <strong id="request-election"></strong>, packet <strong id="request-packet-id"></strong></p>
+<p>It asks to see: <span id="request-asks"></span></p>
+<label>Credential <select id="request-credential"></select></label><button id="request-preview">Show what will be disclosed</button>
+<div id="request-disclosure" hidden><p>Approving discloses exactly this, and nothing else from the credential:</p><dl id="request-disclosed"></dl>
+<button id="approve">Approve and present</button></div>
+<section id="answer-panel" hidden><h3>Presented</h3><p id="answer-summary"></p><pre id="answer-detail"></pre></section>
+</section>
 <h2>Inbox</h2><label>Grant file <input id="grant" type="file"></label><button id="receive">Receive grant</button><div id="inbox"></div>
 <h2>Credentials</h2><button id="refresh">Refresh wallet</button><div id="credentials"></div>
 <section id="detail-panel" hidden><h2>Credential blocks</h2><div id="blocks"></div><details><summary>Credential data</summary><pre id="detail"></pre></details><button id="recheck">Recheck credential</button>
-<h2>Disclosure</h2><label>Level <select id="level"><option value="compact">Compact</option><option value="over-21">Over-21 flag only</option><option value="photo-without-birthdate">Photo without birthdate</option></select></label>
+<h2>Disclosure</h2><label>Level <select id="level"><option value="compact">Compact</option><option value="over-21">Over-21 flag only</option><option value="photo-without-birthdate">Photo without birthdate</option><option value="voter-roll">Voter roll: names and birth date</option></select></label>
 <label>Verifier AID <input id="recipient" autocomplete="off"></label><button id="preview">Preview disclosure</button>
 <p>These are the exact grant bytes that Present will return. Preview sends nothing to the verifier.</p><pre id="preview-bytes"></pre><button id="present" disabled>Present</button><pre id="presented-bytes"></pre>
 </section></section></main></body></html>

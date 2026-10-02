@@ -23,7 +23,7 @@ BRANDING_ERROR = "e.input.format.wallet-branding-file.f"
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, and a port from 1 to 65535. Correct the arguments before retrying.\n")
+        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, and each --trust-verifier as AID=name or AID=name=OOBI. Correct the arguments before retrying.\n")
 
 
 def main(argv=None):
@@ -36,7 +36,30 @@ def main(argv=None):
     parser.add_argument("--toad", type=int)
     parser.add_argument("--port", type=int, default=7433)
     parser.add_argument("--branding")
+    # @79df3rjz: the verifiers whose signed requests this wallet answers, as AID=display name.
+    parser.add_argument("--trust-verifier", action="append", default=[])
     args = parser.parse_args(argv)
+    verifiers, verifier_oobis = {}, {}
+    for spec in args.trust_verifier:
+        aid, _, rest = spec.partition("=")
+        name, _, oobi = rest.partition("=")
+        if (re.fullmatch(r"[BE][A-Za-z0-9_-]{43}", aid) is None or not 1 <= len(name) <= 80
+                or any(ord(char) < 32 or ord(char) == 127 for char in name) or aid in verifiers):
+            parser.error("trusted verifier")
+        if oobi:
+            try:
+                address = urlsplit(oobi) if len(oobi) <= 2048 and not any(
+                    ord(char) <= 32 or ord(char) == 127 for char in oobi) else None
+            except ValueError:
+                address = None
+            if (address is None or address.scheme not in ("http", "https") or not address.netloc
+                    or address.username or address.password or address.query
+                    or address.fragment
+                    or not (address.path + "/").startswith(f"/oobi/{aid}/")
+                    or {".", ".."} & set(address.path.split("/")) or "%" in address.path):
+                parser.error("trusted verifier OOBI")
+            verifier_oobis[aid] = oobi
+        verifiers[aid] = name
     if not 1 <= args.port <= 65535:
         parser.error("port")
     if args.witnessless:
@@ -77,7 +100,9 @@ def main(argv=None):
         open_box = Lockbox.create if args.create else Lockbox.open
         with open_box(path=args.lockbox, passcode=passcode) as box:
             code = secrets.token_urlsafe(32)
-            holder = Holder(box) if args.witnessless else Holder(box, witness_oobis=tuple(args.witness), toad=args.toad)
+            trust = {"verifiers": verifiers, "verifier_oobis": verifier_oobis}
+            holder = (Holder(box, **trust) if args.witnessless else
+                      Holder(box, witness_oobis=tuple(args.witness), toad=args.toad, **trust))
             app = create_app(holder, port=args.port, pairing_code=code, branding=branding)
             print(f"Wallet: http://127.0.0.1:{args.port}\nPairing code: {code}", flush=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical")

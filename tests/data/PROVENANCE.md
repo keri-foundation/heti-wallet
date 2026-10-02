@@ -8,3 +8,5 @@ worktree was `../schema/.worktrees/sedi-core-compact`.
 `sedi-core.schema.json`: `ELNhZbCUiafPrMFnL2vRGEjylRu8zug-3M-goUft8bfh`.
 The examples have been repinned to those schemas and retain illustrative AIDs;
 real issuance and admission tests mint their own credentials and evidence.
+
+`sedi-ballot-receipt.schema.json`: `EHgmOzuf8cbn8ApkJthSRpIbHPVRE66EIfbOm7Detc3g`, a byte-for-byte copy of `bakobo/schema` main at `a39a7f0` (`sedi-ballot-receipt/`), copied on 2026-10-02.
