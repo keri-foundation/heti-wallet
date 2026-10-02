@@ -161,19 +161,20 @@ def _disclosure_args(schema, sad, level):
         return {'reveal': [indices[claim] for claim in selected]}
 
     section = sad.get('a')
-    required_envelope = {'d', 'u', 'i'}
+    # Sam's Core requires primary; without it a copy cannot be shown to be shareable (@ir7w5etd).
+    required_envelope = {'d', 'u', 'i', 'primary'} if schema == CORE_SCHEMA else {'d', 'u', 'i'}
     if not isinstance(section, dict) or not required_envelope <= set(section):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has no supported attribute section.')
-    # Sam's Core says whether it is the primary copy: structure, never a revealed claim (@ir7w5etd).
-    optional_envelope = {'rd', 'primary'} if schema == CORE_SCHEMA else set()
+    # rd is Core's one optional envelope field; primary is required above (@ir7w5etd).
+    optional_envelope = {'rd'} if schema == CORE_SCHEMA else set()
     names = set(section) - required_envelope - optional_envelope
     if names != set(policy['claims']):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The identity credential has unexpected claim blocks.')
     if 'rd' in section and not _withheld(section['rd']):
         raise WalletError(CLAIMS_UNSUPPORTED, 'The presentation registry identifier is malformed.')
-    if 'primary' in section and type(section['primary']) is not bool:
+    if schema == CORE_SCHEMA and type(section['primary']) is not bool:
         raise WalletError(CLAIMS_UNSUPPORTED, 'The primary flag must be true or false.')
-    if section.get('primary') is True:
+    if schema == CORE_SCHEMA and section['primary']:
         # A plain field, so it would travel with any expanded disclosure (@ir7w5etd).
         raise WalletError(MANAGEMENT_CORE, 'This is the management copy of Core, which the State '
                           'issued to your management AID. It is never shown to a verifier.')

@@ -52,7 +52,9 @@ async def test_the_ballot_flow_discloses_the_roll_keeps_the_receipt_and_seals_th
         assert summary['disclose'] == ROLL
 
         preview = f.wallet.request_preview(summary['token'], core)
-        assert preview['disclosed'] == {name: CORE_VALUES[name] for name in ROLL}
+        # Sam's plain primary travels with the expanded Core, so the page names it (@ir7w5etd).
+        assert preview['disclosed'] == {'primary': False,
+                                        **{name: CORE_VALUES[name] for name in ROLL}}
         wire = base64.b64decode(preview['grant'])
         for name in ('middleName', 'nameSuffix', 'facialImageProof', 'legalPresenceStatus'):
             assert CORE_VALUES[name].encode() not in wire
@@ -63,7 +65,8 @@ async def test_the_ballot_flow_discloses_the_roll_keeps_the_receipt_and_seals_th
         message, _ = clerk.answers[0]
         assert message == {'request': request['d'], 'nonce': request['nonce']}
         assert result['answer']['grant'] == exchange
-        assert result['answer']['disclosed'] == {name: CORE_VALUES[name] for name in ROLL}
+        assert result['answer']['disclosed'] == {'primary': False,
+                                                 **{name: CORE_VALUES[name] for name in ROLL}}
         receipt = result['receipt']
         assert (receipt['election'], receipt['packet'], receipt['issuer']) == (
             'UT-2026-GEN', 'PKT-1', clerk.facet.aid)

@@ -225,3 +225,24 @@ def test_a_management_core_is_never_disclosed(level):
     with pytest.raises(WalletError) as caught:
         _disclosure_args(CORE_SCHEMA_SAID, sample, level)
     assert caught.value.code == MANAGEMENT_CORE == 'e.rule.disclosure.management-core.f'
+
+
+def test_a_core_without_primary_cannot_be_shown_to_be_shareable():
+    """Codex on #3: absence is not false; the guard fails closed (@ir7w5etd)."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    del sample['a']['primary']
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')
+    assert caught.value.code == 'e.input.range.disclosure-claims.f'
+
+
+def test_the_page_lists_primary_because_it_travels():
+    """Codex on #3: a plain primary rides with an expanded Core, so the page names it."""
+    from heti_wallet import requests as presentation
+    assert presentation.disclosed({'a': {'d': 'E', 'primary': False,
+                                         'givenName': {'d': 'E', 'u': 'n', 'value': 'Guy'},
+                                         'familyName': 'Ewithheld'}}) == \
+        {'primary': False, 'givenName': 'Guy'}
