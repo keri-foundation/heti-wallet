@@ -479,3 +479,21 @@ def test_conveyed_reads_expanded_far_claims_and_skips_compact_ones():
     assert presentation.conveyed([(b'one', None), (b'two', b'tel')], sads.__getitem__) == {
         'agency': 'Utah'}
     assert presentation.conveyed(None, sads.__getitem__) == {}
+
+
+async def test_a_configured_oobi_resolves_a_verifier_the_lockbox_has_not_met(tmp_path):
+    """Codex on #2: --trust-verifier AID=name=OOBI is the production path to key state."""
+    async with wallet_fixture(tmp_path) as f:
+        clerk = await _setup(f, preload=False)
+        await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
+        text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['ageOver21'], packet=None)
+        with pytest.raises(WalletError) as unknown:
+            await f.wallet.take_request(text)
+        assert _code(unknown) == presentation.VERIFIER_UNKNOWN
+        f.wallet.verifier_oobis = {clerk.facet.aid: f.kels and
+                                   f'http://127.0.0.1:{f.oobi_port}/oobi/{f.issuer.aid}/controller'}
+        with pytest.raises(WalletError) as other:
+            await f.wallet.take_request(text)
+        assert _code(other) == presentation.VERIFIER_UNKNOWN
+        f.wallet.verifier_oobis = {clerk.facet.aid: clerk.oobi}
+        assert (await f.wallet.take_request(text))['level'] == 'over-21'

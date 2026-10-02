@@ -104,7 +104,7 @@ def expires_at(request):
     return moment.replace(tzinfo=timezone.utc).timestamp()
 
 
-async def verified_signature(lockbox, request, signature):
+async def verified_signature(lockbox, request, signature, configured=None):
     """Check the verifier's signature over the SAID against its current key state (@79df3rjz).
 
     The key state comes from the OOBI the operator resolved for that verifier when trusting it,
@@ -112,7 +112,16 @@ async def verified_signature(lockbox, request, signature):
     verifies the request is anybody's (Codex on #2).
     """
     try:
-        other = lockbox.facet(aid=request['verifier'])
+        try:
+            other = lockbox.facet(aid=request['verifier'])
+        except BakoboError:
+            if configured is None:
+                raise
+            # The operator's OOBI for this verifier, never the request's (Codex on #2).
+            other = await lockbox.add_other(oobi=configured)
+            if other.aid != request['verifier']:
+                raise _refuse(VERIFIER_UNKNOWN, "The OOBI configured for that verifier names a "
+                              "different AID.", 409) from None
         await other.refresh()
     except BakoboError:
         raise _refuse(VERIFIER_UNKNOWN, "This wallet has no current key state for that verifier. "

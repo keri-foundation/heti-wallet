@@ -52,12 +52,13 @@ def request_text(clerk, *, schema, disclose=ROLL, election='UT-2026-GEN', packet
 class Clerk:
     """Verifies an answer the way imbu does, then issues a receipt for a ballot request."""
 
-    def __init__(self, f, *, misreceipt=None):
+    def __init__(self, f, *, misreceipt=None, preload=True):
         self.f, self.facet, self.misreceipt = f, f.verifier, misreceipt
         self.oobi = f'http://127.0.0.1:{f.oobi_port}/oobi/{f.verifier.aid}/controller'
         self.answers = []
         self.registry = None
         self.packets = {}
+        self.preload = preload
 
     async def setup(self):
         self.f.kels[self.facet.aid] = self.facet
@@ -65,7 +66,8 @@ class Clerk:
         self.f.box.learn_schema(raw=RECEIPT)
         self.registry = await self.facet.create_registry()
         # The operator resolves a verifier's OOBI when trusting it (@79df3rjz).
-        await self.f.box.add_other(oobi=self.oobi)
+        if self.preload:
+            await self.f.box.add_other(oobi=self.oobi)
         return self
 
     async def handle(self, request):

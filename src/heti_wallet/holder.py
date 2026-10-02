@@ -180,12 +180,13 @@ class Holder:
     """One holder facet and process-lifetime inbox and frozen disclosure previews."""
 
     def __init__(self, lockbox, *, witness_oobis=(), toad=0, verifiers=None, clock=time.time,
-                 client=None):
+                 client=None, verifier_oobis=None):
         self.lockbox = lockbox
         self.witness_oobis = tuple(witness_oobis)
         self.toad = toad
         # @79df3rjz: the operator's list of verifiers this wallet answers, AID to display name.
         self.verifiers = dict(verifiers or {})
+        self.verifier_oobis = dict(verifier_oobis or {})
         self.clock = clock
         self.client = client
         self._requests = presentation.Pending()
@@ -359,7 +360,8 @@ class Holder:
         if presentation.expires_at(request) <= self.clock():
             raise WalletError(presentation.REQUEST_EXPIRED, 'The request has expired.', 403)
         level = self._level(request)
-        await presentation.verified_signature(self.lockbox, request, signature)
+        await presentation.verified_signature(self.lockbox, request, signature,
+                                              self.verifier_oobis.get(request['verifier']))
         held = [entry.said for entry in facet.credentials(role='held')
                 if entry.schema == request['schema'] and entry.issuee == facet.aid]
         if not held:

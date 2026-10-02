@@ -123,9 +123,9 @@ def test_witness_mode_wires_oobis_and_threshold(tmp_path, monkeypatch):
     witness_oobi = 'http://127.0.0.1:1234/oobi/Btest/controller'
     monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
     constructed = []
-    def make_holder(box, *, witness_oobis, toad, verifiers):
+    def make_holder(box, *, witness_oobis, toad, verifiers, verifier_oobis):
         constructed.append((witness_oobis, toad))
-        assert verifiers == {}
+        assert verifiers == {} and verifier_oobis == {}
         return box
     monkeypatch.setattr(cli, 'Holder', make_holder)
     monkeypatch.setattr(cli, 'create_app', Mock())
@@ -164,11 +164,27 @@ def test_trusted_verifiers_reach_the_holder(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.uvicorn, 'run', Mock())
     assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witnessless',
                      '--trust-verifier', f'{VERIFIER}=Salt Lake County Clerk']) == 0
-    assert made == [{'verifiers': {VERIFIER: 'Salt Lake County Clerk'}}]
+    assert made == [{'verifiers': {VERIFIER: 'Salt Lake County Clerk'}, 'verifier_oobis': {}}]
+
+
+def test_a_trusted_verifier_may_carry_its_oobi(tmp_path, monkeypatch):
+    monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
+    made = []
+    monkeypatch.setattr(cli, 'Holder', lambda box, **kw: made.append(kw) or box)
+    monkeypatch.setattr(cli, 'create_app', Mock())
+    monkeypatch.setattr(cli.uvicorn, 'run', Mock())
+    oobi = f'http://127.0.0.1:5642/oobi/{VERIFIER}/witness/BW'
+    assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witnessless',
+                     '--trust-verifier', f'{VERIFIER}=Clerk={oobi}']) == 0
+    assert made[0]['verifier_oobis'] == {VERIFIER: oobi}
 
 
 @pytest.mark.parametrize('spec', [
-    'no-equals', f'{VERIFIER}=', 'Ebad=Name', f'{VERIFIER}=' + 'x' * 81, f'{VERIFIER}=bad\nname'])
+    'no-equals', f'{VERIFIER}=', 'Ebad=Name', f'{VERIFIER}=' + 'x' * 81, f'{VERIFIER}=bad\nname',
+    f'{VERIFIER}=Clerk=ftp://x/oobi/{VERIFIER}', f'{VERIFIER}=Clerk=http://x/oobi/Eother/controller',
+    f'{VERIFIER}=Clerk=http://[x/oobi/{VERIFIER}', f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER}?q=1',
+    f'{VERIFIER}=Clerk=http://u:p@x/oobi/{VERIFIER}', f'{VERIFIER}=Clerk=http://x/oobi/{VERIFIER} ',
+])
 def test_a_malformed_trusted_verifier_is_refused(spec, capsys):
     with pytest.raises(SystemExit) as error:
         cli.main(['--lockbox', 'unused', '--witnessless', '--trust-verifier', spec])
