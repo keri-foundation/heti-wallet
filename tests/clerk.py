@@ -113,7 +113,7 @@ async def admitted_core(f):
     agent = await (await utah.create_registry()).issue(schema=agency,
         attributes={'agency': 'Utah Department of Government Operations'}, issuee=f.issuer.aid)
     core = await f.registry.issue(schema=core_schema,
-        # Sam Smith's Core (keripy 9a8b7aa7): a plain primary flag, then one block per claim.
+        # Sam Smith's Core (keripy 80f77b73): a plain primary flag, then one block per claim.
         attributes={'primary': False,
                     **{name: {'value': value} for name, value in CORE_VALUES.items()}},
         issuee=f.wallet.facet.aid,

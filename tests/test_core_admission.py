@@ -25,7 +25,7 @@ CORE_VALUES = {
     'facialImageProof': 'private-core-photo', 'legalPresenceStatus': 'private-core-status',
     'issuedDate': '2026-09-21', 'expirationDate': '2027-09-21',
 }
-# Sam Smith's Core (keripy 9a8b7aa7): primary first, a plain boolean, then one block per claim.
+# Sam Smith's Core (keripy 80f77b73): primary first, a plain boolean, then one block per claim.
 CORE_CLAIMS = {'primary': False, **{name: {'value': value} for name, value in CORE_VALUES.items()}}
 
 
