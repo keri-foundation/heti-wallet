@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Local holder service and browser wallet over heti."
 requires-python = ">=3.14"
 dependencies = [
-  "heti @ git+ssh://git@github.com/bakobo/heti@0a2e4e25ad2e2a8a07a9ed6a0d49015aef6da922",
+  "heti @ git+ssh://git@github.com/bakobo/heti@913181c5ae62ae99acff0f7cb915a6320805a888",
   "fiki", "keri", "falcon>=4.2", "uvicorn>=0.52.4", "bakobo-errors", "httpx>=0.27",
 ]
 
