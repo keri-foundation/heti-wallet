@@ -74,11 +74,16 @@ def short(value):
 
 
 def canonical_aid(aid):
-    """The one spelling of a bare Ed25519 AID: CESR leaves pad bits that verification ignores, so
-    two strings can name one key, and every comparison here is of this form (Codex on #7)."""
+    """A bare Ed25519 AID, accepted only in its one canonical spelling. CESR leaves pad bits that
+    verification ignores, and the key decoder also reads standard base64, so several strings can
+    name one key; anything but the canonical one is refused, so no spelling the page's own parser
+    rejects can hold controller authority (Codex on #7)."""
     from cryptography.hazmat.primitives import serialization
     key = fiki.verifying_key(aid)
-    return fiki.to_aid(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+    canonical = fiki.to_aid(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+    if canonical != aid:
+        raise fiki.FikiError('The controller AID is not in its canonical spelling.')
+    return canonical
 
 
 class Boundary:

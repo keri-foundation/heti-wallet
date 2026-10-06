@@ -13,7 +13,7 @@ import uvicorn
 from heti.anchored.produce import Lockbox
 from bakobo.errors import BakoboError
 
-from .app import create_app
+from .app import canonical_aid, create_app
 from .holder import Holder
 from .errors import WalletError
 
@@ -46,7 +46,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.operator is not None:
         try:
-            fiki.verifying_key(args.operator)
+            canonical_aid(args.operator)
         except fiki.FikiError:
             parser.error("operator")
     for host in args.allow_host:

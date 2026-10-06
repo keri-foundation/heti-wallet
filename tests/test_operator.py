@@ -125,30 +125,44 @@ ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
 def _alias(aid):
     """Another spelling of the same key: the second character carries ignored pad bits."""
-    from heti_wallet.app import canonical_aid
+    from cryptography.hazmat.primitives import serialization as s
+    raw = fiki.verifying_key(aid).public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)
     for char in ALPHABET:
         other = aid[0] + char + aid[2:]
         if other != aid:
             try:
-                if canonical_aid(other) == aid:
+                if fiki.verifying_key(other).public_bytes(s.Encoding.Raw, s.PublicFormat.Raw) == raw:
                     return other
             except Exception:
                 continue
     raise AssertionError('no alias')
 
 
-def test_a_page_paired_under_another_spelling_of_its_key_still_works(client):
+def _plus(aid):
+    """The same key in standard base64, which is not a CESR AID."""
+    return aid.replace('-', '+').replace('_', '/') if ('-' in aid or '_' in aid) else None
+
+
+@pytest.mark.parametrize('spelling', [_alias, _plus])
+def test_a_page_may_pair_only_under_its_one_canonical_spelling(client, spelling):
     page = fiki.Key.generate()
-    assert request(client, BASE + '/pair', 'POST', {'code': CODE, 'aid': _alias(page.aid)}).status_code == 200
-    assert request(client, BASE + '/credentials', key=page).status_code == 200
+    while spelling(page.aid) is None:
+        page = fiki.Key.generate()
+    assert request(client, BASE + '/pair', 'POST', {'code': CODE, 'aid': spelling(page.aid)}).status_code == 401
+    assert request(client, BASE + '/credentials', key=page).status_code == 401
+    pair(client)
 
 
-def test_an_operator_named_under_another_spelling_still_works():
+@pytest.mark.parametrize('spelling', [_alias, _plus])
+def test_an_operator_must_be_named_in_its_canonical_spelling(spelling, capsys):
     key = fiki.Key.generate()
-    app = testing.TestClient(create_app(Holder(), port=PORT, pairing_code=CODE,
-                                        operator=_alias(key.aid)))
-    assert request(app, BASE + '/credentials', key=key).status_code == 200
-    assert request(app, BASE + '/pair', 'POST', {'code': CODE, 'aid': key.aid}).status_code == 409
+    while spelling(key.aid) is None:
+        key = fiki.Key.generate()
+    with pytest.raises(SystemExit) as error:
+        cli.main(['--lockbox', 'unused', '--witnessless', '--operator', spelling(key.aid)])
+    assert error.value.code == 2
+    with pytest.raises(Exception):
+        create_app(Holder(), port=PORT, pairing_code=CODE, operator=spelling(key.aid))
 
 
 @pytest.mark.parametrize('host', ['a.localhost:80', 'b.localhost:08000', 'c.localhost:0080'])
