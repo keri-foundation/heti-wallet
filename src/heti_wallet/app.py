@@ -74,11 +74,17 @@ def short(value):
 
 
 class Boundary:
-    def __init__(self, port, code, public):
-        self.hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
+    def __init__(self, port, code, public, operator=None, allowed_hosts=()):
+        # @3pyv09gt: a named *.localhost authority resolves to loopback, so rebinding cannot reach it.
+        self.hosts = {f'127.0.0.1:{port}', f'localhost:{port}', *allowed_hosts}
         self.code = code
         self.controller = None
+        # @5wy9hskl: an operator controller named at startup, accepted beside the paired page.
+        self.operator = operator
         self.public = public
+
+    def signers(self):
+        return {aid for aid in (self.controller, self.operator) if aid is not None}
 
     async def process_request(self, req, resp):
         resp.set_header('Cache-Control', 'no-store')
@@ -102,11 +108,14 @@ class Boundary:
         req.context.body = body
         if (req.method == 'GET' and req.path in self.public) or (req.method == 'POST' and req.path == BASE+'/pair'):
             return
-        if self.controller is None or not req.get_header('Signature'):
+        signers = self.signers()
+        if not signers or not req.get_header('Signature'):
             raise WalletError(MISSING, 'Pair this page and sign the request before retrying.', 401)
         try:
+            # Verified against the signer's own AID, then that AID must be one this service accepts.
             verdict = fiki.verify_request(method=req.method, url=f'http://{host}{target}'+('?' + query if query else ''),
-                                         headers=req.headers, body=body or None, expected_aid=self.controller,
+                                         headers=req.headers, body=body or None,
+                                         expected_aid=self.controller if self.operator is None else None,
                                          max_age=60, skew=0)
         except (fiki.errors.SignatureExpired, fiki.errors.SignatureTooOld):
             raise WalletError(STALE, 'The request signature is stale or future-dated. Sign a new request.', 401) from None
@@ -114,6 +123,8 @@ class Boundary:
             raise WalletError(DIGEST, 'The received body does not match its signed digest.') from None
         except fiki.FikiError:
             raise WalletError(INVALID, 'The request signature could not authenticate the paired key.', 401) from None
+        if verdict.aid not in signers:
+            raise WalletError(INVALID, 'The request signature could not authenticate the paired key.', 401)
         required = {'@method','@authority','@path','@query'} | ({'content-digest'} if body else set())
         if not required <= set(verdict.covered):
             raise WalletError(COVERAGE, 'The signature does not cover every required request component.')
@@ -125,7 +136,7 @@ class Pairing:
 
     async def on_post(self, req, resp):
         data = fields(req, {'code': short, 'aid': lambda v: isinstance(v,str) and len(v)==44})
-        if self.boundary.controller is not None:
+        if self.boundary.controller is not None or data['aid'] == self.boundary.operator:
             raise WalletError(PAIRED, 'A controller is already paired. Restart the service to pair another.', 409)
         try:
             fiki.verifying_key(data['aid'])
@@ -251,10 +262,11 @@ async def failure(req, resp, ex, params):
                   'args':[],'instance':req.path,'request_id':request_id,'retryable':code.endswith('.r')}).encode()
 
 
-def create_app(holder, *, port=7433, pairing_code=None, branding=None):
+def create_app(holder, *, port=7433, pairing_code=None, branding=None, operator=None, allowed_hosts=()):
     brand = validate_branding(branding)
     assets = {'/': ROOT/'index.html'} | {'/static/'+str(p.relative_to(ROOT)):p for p in ROOT.rglob('*') if p.is_file()}
-    boundary = Boundary(port, pairing_code or secrets.token_urlsafe(32), set(assets)|{'/branding.json'})
+    boundary = Boundary(port, pairing_code or secrets.token_urlsafe(32), set(assets)|{'/branding.json'},
+                        operator=operator, allowed_hosts=allowed_hosts)
     app = falcon.asgi.App(middleware=[boundary])
     app.add_error_handler(Exception, failure)
     app.add_error_handler(falcon.HTTPError, failure)
