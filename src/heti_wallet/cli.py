@@ -8,11 +8,12 @@ import secrets
 import sys
 from urllib.parse import urlsplit
 
+import fiki
 import uvicorn
 from heti.anchored.produce import Lockbox
 from bakobo.errors import BakoboError
 
-from .app import create_app
+from .app import canonical_aid, create_app
 from .holder import Holder
 from .errors import WalletError
 
@@ -23,7 +24,7 @@ BRANDING_ERROR = "e.input.format.wallet-branding-file.f"
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, and each --trust-verifier as AID=name or AID=name=OOBI. Correct the arguments before retrying.\n")
+        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, each --trust-verifier as AID=name or AID=name=OOBI, any --operator as a bare Ed25519 AID, and each --allow-host as NAME.localhost:PORT. Correct the arguments before retrying.\n")
 
 
 def main(argv=None):
@@ -38,7 +39,22 @@ def main(argv=None):
     parser.add_argument("--branding")
     # @79df3rjz: the verifiers whose signed requests this wallet answers, as AID=display name.
     parser.add_argument("--trust-verifier", action="append", default=[])
+    # @5wy9hskl: one more controller, a bare Ed25519 AID, accepted from startup beside the page.
+    parser.add_argument("--operator")
+    # @3pyv09gt: NAME.localhost:PORT authorities accepted beside the loopback ones.
+    parser.add_argument("--allow-host", action="append", default=[])
     args = parser.parse_args(argv)
+    if args.operator is not None:
+        try:
+            canonical_aid(args.operator)
+        except fiki.FikiError:
+            parser.error("operator")
+    for host in args.allow_host:
+        # A port spelled as a browser sends it: no leading zero, and never 80, which a browser
+        # leaves out of an http Host header (Codex on #7).
+        found = re.fullmatch(r"((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+localhost):([1-9][0-9]{0,4})", host)
+        if found is None or not 1 <= int(found.group(2)) <= 65535 or found.group(2) == "80":
+            parser.error("allowed host")
     verifiers, verifier_oobis = {}, {}
     for spec in args.trust_verifier:
         aid, _, rest = spec.partition("=")
@@ -103,7 +119,8 @@ def main(argv=None):
             trust = {"verifiers": verifiers, "verifier_oobis": verifier_oobis}
             holder = (Holder(box, **trust) if args.witnessless else
                       Holder(box, witness_oobis=tuple(args.witness), toad=args.toad, **trust))
-            app = create_app(holder, port=args.port, pairing_code=code, branding=branding)
+            app = create_app(holder, port=args.port, pairing_code=code, branding=branding,
+                             operator=args.operator, allowed_hosts=list(args.allow_host))
             print(f"Wallet: http://127.0.0.1:{args.port}\nPairing code: {code}", flush=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical")
     except (BakoboError, WalletError) as error:
