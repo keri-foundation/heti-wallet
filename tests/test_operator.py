@@ -118,3 +118,41 @@ def test_a_bad_operator_or_host_is_refused(extra, capsys):
         cli.main(['--lockbox', 'unused', '--witnessless', *extra])
     assert error.value.code == 2
     assert 'e.input.format.wallet-arguments.f' in capsys.readouterr().err
+
+
+ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+
+def _alias(aid):
+    """Another spelling of the same key: the second character carries ignored pad bits."""
+    from heti_wallet.app import canonical_aid
+    for char in ALPHABET:
+        other = aid[0] + char + aid[2:]
+        if other != aid:
+            try:
+                if canonical_aid(other) == aid:
+                    return other
+            except Exception:
+                continue
+    raise AssertionError('no alias')
+
+
+def test_a_page_paired_under_another_spelling_of_its_key_still_works(client):
+    page = fiki.Key.generate()
+    assert request(client, BASE + '/pair', 'POST', {'code': CODE, 'aid': _alias(page.aid)}).status_code == 200
+    assert request(client, BASE + '/credentials', key=page).status_code == 200
+
+
+def test_an_operator_named_under_another_spelling_still_works():
+    key = fiki.Key.generate()
+    app = testing.TestClient(create_app(Holder(), port=PORT, pairing_code=CODE,
+                                        operator=_alias(key.aid)))
+    assert request(app, BASE + '/credentials', key=key).status_code == 200
+    assert request(app, BASE + '/pair', 'POST', {'code': CODE, 'aid': key.aid}).status_code == 409
+
+
+@pytest.mark.parametrize('host', ['a.localhost:80', 'b.localhost:08000', 'c.localhost:0080'])
+def test_a_port_a_browser_would_rewrite_is_refused(host, capsys):
+    with pytest.raises(SystemExit) as error:
+        cli.main(['--lockbox', 'unused', '--witnessless', '--allow-host', host])
+    assert error.value.code == 2

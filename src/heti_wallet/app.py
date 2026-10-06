@@ -73,6 +73,14 @@ def short(value):
     return isinstance(value, str) and 1 <= len(value) <= 256
 
 
+def canonical_aid(aid):
+    """The one spelling of a bare Ed25519 AID: CESR leaves pad bits that verification ignores, so
+    two strings can name one key, and every comparison here is of this form (Codex on #7)."""
+    from cryptography.hazmat.primitives import serialization
+    key = fiki.verifying_key(aid)
+    return fiki.to_aid(key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw))
+
+
 class Boundary:
     def __init__(self, port, code, public, operator=None, allowed_hosts=()):
         # @3pyv09gt: a named *.localhost authority resolves to loopback, so rebinding cannot reach it.
@@ -80,7 +88,7 @@ class Boundary:
         self.code = code
         self.controller = None
         # @5wy9hskl: an operator controller named at startup, accepted beside the paired page.
-        self.operator = operator
+        self.operator = canonical_aid(operator) if operator is not None else None
         self.public = public
 
     def signers(self):
@@ -136,15 +144,17 @@ class Pairing:
 
     async def on_post(self, req, resp):
         data = fields(req, {'code': short, 'aid': lambda v: isinstance(v,str) and len(v)==44})
-        if self.boundary.controller is not None or data['aid'] == self.boundary.operator:
+        if self.boundary.controller is not None:
             raise WalletError(PAIRED, 'A controller is already paired. Restart the service to pair another.', 409)
         try:
-            fiki.verifying_key(data['aid'])
+            aid = canonical_aid(data['aid'])
         except fiki.FikiError:
             raise WalletError(PAIR, 'The pairing code or controller key is invalid.', 401) from None
+        if aid == self.boundary.operator:
+            raise WalletError(PAIRED, 'A controller is already paired. Restart the service to pair another.', 409)
         if not secrets.compare_digest(data['code'].encode(), self.boundary.code.encode()):
             raise WalletError(PAIR, 'The pairing code or controller key is invalid.', 401)
-        self.boundary.controller = data['aid']
+        self.boundary.controller = aid
         self.boundary.code = ''
         resp.media = {'paired': True}
 

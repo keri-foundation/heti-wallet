@@ -50,8 +50,10 @@ def main(argv=None):
         except fiki.FikiError:
             parser.error("operator")
     for host in args.allow_host:
-        found = re.fullmatch(r"((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+localhost):([0-9]{1,5})", host)
-        if found is None or not 1 <= int(found.group(2)) <= 65535:
+        # A port spelled as a browser sends it: no leading zero, and never 80, which a browser
+        # leaves out of an http Host header (Codex on #7).
+        found = re.fullmatch(r"((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+localhost):([1-9][0-9]{0,4})", host)
+        if found is None or not 1 <= int(found.group(2)) <= 65535 or found.group(2) == "80":
             parser.error("allowed host")
     verifiers, verifier_oobis = {}, {}
     for spec in args.trust_verifier:
