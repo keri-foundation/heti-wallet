@@ -1,4 +1,4 @@
-"""The merged substrate must verify real I2I far evidence for Core admission."""
+"""The merged substrate must verify real issuee-bound (DI2I or I2I) far evidence for Core admission."""
 
 import base64
 
@@ -25,11 +25,14 @@ CORE_VALUES = {
     'facialImageProof': 'private-core-photo', 'legalPresenceStatus': 'private-core-status',
     'issuedDate': '2026-09-21', 'expirationDate': '2027-09-21',
 }
-# Sam Smith's Core (keripy 80f77b73): primary first, a plain boolean, then one block per claim.
+# Sam Smith's Core (keripy 927c0cb8): primary first, a plain boolean, then one block per claim.
 CORE_CLAIMS = {'primary': False, **{name: {'value': value} for name, value in CORE_VALUES.items()}}
 
 
-async def test_wallet_admits_published_core_with_issued_utah_agent(tmp_path):
+@pytest.mark.parametrize('operator', ['DI2I', 'I2I'])
+async def test_wallet_admits_published_core_with_issued_utah_agent(tmp_path, operator):
+    """Sam's vectors and the demo carry DI2I, which heti verifies by resolving delegators;
+    an I2I Core stays admissible and disclosable too (@2j2nu8sd)."""
     async with wallet_fixture(tmp_path) as f:
         utah = await f.box.mint(witnesses=(), toad=0)
         agency_schema = f.box.learn_schema(raw=AGENCY_SCHEMA)
@@ -40,7 +43,7 @@ async def test_wallet_admits_published_core_with_issued_utah_agent(tmp_path):
             attributes={'agency': 'Utah Department of Government Operations'}, issuee=f.issuer.aid)
         core = await f.registry.issue(schema=core_schema, attributes=CORE_CLAIMS,
             issuee=f.wallet.facet.aid,
-            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'I2I'}},
+            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': operator}},
             rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)
         verdict = await f.box.verify_acdc(acdc=core.acdc, tel=core.chain,
             far=[(agent.acdc, agent.chain)], recency=0.001)
@@ -78,7 +81,7 @@ async def test_wallet_admits_published_core_with_issued_utah_agent(tmp_path):
         assert caught.value.code == 'e.state.missing.disclosure-far-evidence.f'
 
 
-async def test_i2i_far_evidence_is_required_and_bound_grant_admits(tmp_path):
+async def test_issuee_bound_far_evidence_is_required_and_bound_grant_admits(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         utah = await f.box.mint(witnesses=(), toad=0)
         agency_schema = f.box.learn_schema(raw=AGENCY_SCHEMA)
@@ -88,7 +91,7 @@ async def test_i2i_far_evidence_is_required_and_bound_grant_admits(tmp_path):
             'properties': {'a': {'type': 'object'}}, 'required': ['a']}).raw)
         near = await f.registry.issue(schema=near_schema, attributes={'name': 'Core stand-in'},
             issuee=f.wallet.facet.aid,
-            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'I2I'}})
+            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'DI2I'}})
         with pytest.raises(BakoboError) as caught:
             await f.box.verify_acdc(acdc=near.acdc, tel=near.chain, far=[], recency=0.001)
         assert caught.value.code == errors.FAR_NODE_MISSING.code
@@ -115,7 +118,7 @@ async def test_age_over_21_does_not_forward_full_linked_core(tmp_path):
             attributes={'agency': 'Utah Department of Government Operations'}, issuee=f.issuer.aid)
         core = await f.registry.issue(schema=core_schema, attributes=CORE_CLAIMS,
             issuee=f.wallet.facet.aid,
-            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'I2I'}},
+            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'DI2I'}},
             rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)
         age = await f.registry.issue(schema=AGE_SCHEMA,
             aggregate=age_aggregate(),
@@ -160,7 +163,7 @@ async def test_core_compact_refuses_rich_far_claims(tmp_path, extra_name, extra_
                         extra_name: extra_value}, issuee=f.issuer.aid)
         core = await f.registry.issue(schema=core_schema, attributes=CORE_CLAIMS,
             issuee=f.wallet.facet.aid,
-            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'I2I'}},
+            edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency_schema, 'o': 'DI2I'}},
             rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)
         bound = f.issuer.grant(issuance=core, recipient=f.wallet.facet.aid,
             far=[(agent.acdc, agent.chain)])

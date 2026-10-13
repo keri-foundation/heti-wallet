@@ -9,14 +9,26 @@ from tests.fixtures import (AGE_OPERATORS, AGE_THRESHOLDS, CORE_SCHEMA_SAID, age
                             wallet_fixture)
 
 
-AGE_SCHEMA_SAID = 'EH-ZOEzzWm5hw351zL3IBJiEMDnJiKrv17lQp2JFj8Sb'
+AGE_SCHEMA_SAID = 'EPqXrwPT6b0_KghrrMuIdmuD68Aytv1XK6jU86EumgJV'
 DATA = Path(__file__).parent / 'data'
 
 
 def _age_sample():
-    """Sam Smith's Age vector for Guy, its rules compacted as the wallet requires."""
+    """Sam Smith's Age vector for Guy, its rules compacted as the wallet requires, and its
+    coreIdentity operators the demo's E1E and NI2I: his vector also names DI1I (@2j2nu8sd)."""
     sample = json.loads((DATA / 'sedi-age.example.json').read_text())
     sample['r'] = sample['r']['d']
+    sample['e']['coreIdentity']['o'] = list(AGE_OPERATORS)
+    return sample
+
+
+def _core_sample(operator=None):
+    """Sam Smith's Core vector for Guy as a shareable copy with compact rules."""
+    sample = json.loads((DATA / 'sedi-core.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    sample['a']['primary'] = False  # Sam's vector is Guy's management copy
+    if operator is not None:
+        sample['e']['utahAgent']['o'] = operator
     return sample
 
 
@@ -259,4 +271,47 @@ def test_a_wards_core_with_its_guardians_group_is_not_disclosed():
                                 'n': 'E', 's': 'E', 'o': 'NI2I'}}
     with pytest.raises(WalletError) as caught:
         _disclosure_args(CORE_SCHEMA_SAID, sample, 'voter-roll')
+    assert caught.value.code == 'e.input.range.disclosure-sections.f'
+
+
+def test_sams_core_vector_carries_di2i():
+    assert json.loads((DATA / 'sedi-core.example.json').read_text())['e']['utahAgent']['o'] == 'DI2I'
+
+
+@pytest.mark.parametrize('operator', ['DI2I', 'I2I'])
+def test_a_core_under_either_issuee_operator_is_disclosed(operator):
+    """Sam's vectors and the demo carry DI2I; heti verified either before admission (@2j2nu8sd)."""
+    from heti_wallet.holder import _disclosure_args
+    assert _disclosure_args(CORE_SCHEMA_SAID, _core_sample(operator), 'compact') == {'conceal': ['a']}
+
+
+@pytest.mark.parametrize('operator', ['NI2I', 'DI1I', ['DI2I'], ['I2I', 'DI2I'], ''])
+def test_a_core_under_any_other_operator_is_not_disclosed(operator):
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(CORE_SCHEMA_SAID, _core_sample(operator), 'compact')
+    assert caught.value.code == 'e.input.range.disclosure-sections.f'
+
+
+def test_sams_own_age_vector_naming_di1i_is_not_disclosed():
+    """His Age names DI1I, which nothing implements; the demo's Ages carry E1E and NI2I only."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    sample = json.loads((DATA / 'sedi-age.example.json').read_text())
+    sample['r'] = sample['r']['d']
+    assert sample['e']['coreIdentity']['o'] == ['E1E', 'DI1I', 'NI2I']
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(AGE_SCHEMA_SAID, sample, 'over-21')
+    assert caught.value.code == 'e.input.range.disclosure-sections.f'
+
+
+def test_an_age_carrying_a_utah_agent_edge_is_not_disclosed():
+    """Sam's Age may carry an optional utahAgent edge; the Age policy names coreIdentity alone."""
+    from heti_wallet.errors import WalletError
+    from heti_wallet.holder import _disclosure_args
+    sample = _age_sample()
+    sample['e']['utahAgent'] = {'d': 'E', 'u': 'n', 'n': 'E', 's': 'E', 'o': 'DI2I'}
+    with pytest.raises(WalletError) as caught:
+        _disclosure_args(AGE_SCHEMA_SAID, sample, 'over-21')
     assert caught.value.code == 'e.input.range.disclosure-sections.f'

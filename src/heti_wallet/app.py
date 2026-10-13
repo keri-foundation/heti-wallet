@@ -129,7 +129,7 @@ class Boundary:
             verdict = fiki.verify_request(method=req.method, url=f'http://{host}{target}'+('?' + query if query else ''),
                                          headers=req.headers, body=body or None,
                                          expected_aid=self.controller if self.operator is None else None,
-                                         max_age=60, skew=0)
+                                         max_age=60, skew=1)
         except (fiki.errors.SignatureExpired, fiki.errors.SignatureTooOld):
             raise WalletError(STALE, 'The request signature is stale or future-dated. Sign a new request.', 401) from None
         except (fiki.errors.DigestMismatch, fiki.errors.MalformedDigest):

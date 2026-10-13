@@ -106,18 +106,19 @@ class Clerk:
 
 
 async def admitted_core(f):
-    """Issue a published SEDI Core with its Utah agent I2I edge and admit it into the wallet."""
+    """Issue a published SEDI Core with its Utah agent DI2I edge, as Sam's vectors and the demo
+    carry it, and admit it into the wallet."""
     utah = await f.box.mint(witnesses=(), toad=0)
     agency = f.box.learn_schema(raw=AGENCY_SCHEMA)
     core_schema = f.box.learn_schema(raw=published_schema('sedi-core'))
     agent = await (await utah.create_registry()).issue(schema=agency,
         attributes={'agency': 'Utah Department of Government Operations'}, issuee=f.issuer.aid)
     core = await f.registry.issue(schema=core_schema,
-        # Sam Smith's Core (keripy 80f77b73): a plain primary flag, then one block per claim.
+        # Sam Smith's Core (keripy 927c0cb8): a plain primary flag, then one block per claim.
         attributes={'primary': False,
                     **{name: {'value': value} for name, value in CORE_VALUES.items()}},
         issuee=f.wallet.facet.aid,
-        edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency, 'o': 'I2I'}},
+        edge={'utahAgent': {'n': _sad(agent.acdc)['d'], 's': agency, 'o': 'DI2I'}},
         rules={'l': 'The Core assertion follows SEDI governance rules.'}, compact_rules=True)
     await f.wallet.decide(f.wallet.receive(f.issuer.grant(
         issuance=core, recipient=f.wallet.facet.aid, far=[(agent.acdc, agent.chain)])), 'admit')

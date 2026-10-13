@@ -94,6 +94,16 @@ def test_pair_type_size_and_allowed_origin(client):
     assert request(client,BASE+'/pair','POST',{'code':CODE,'aid':k.aid},headers={'Origin':f'http://127.0.0.1:{PORT}'}).status_code==200
 
 
+def test_a_request_may_be_dated_one_second_ahead_and_no_more(client):
+    """fiki 0.8.0 refuses a zero skew; the smallest window it allows is one second (@2j2nu8sd)."""
+    k=pair(client)
+    path=BASE+'/credentials'
+    assert request(client,path,key=k,created=int(time.time())+1).status_code==200
+    r=request(client,path,key=k,created=int(time.time())+3)
+    assert r.status_code==401
+    assert r.json['code']=='e.id.expired.signature.f'
+
+
 def test_auth_refusals(client):
     k=pair(client)
     path=BASE+'/credentials'

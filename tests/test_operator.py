@@ -124,18 +124,26 @@ ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
 
 def _alias(aid):
-    """Another spelling of the same key: the second character carries ignored pad bits."""
-    from cryptography.hazmat.primitives import serialization as s
-    raw = fiki.verifying_key(aid).public_bytes(s.Encoding.Raw, s.PublicFormat.Raw)
-    for char in ALPHABET:
-        other = aid[0] + char + aid[2:]
-        if other != aid:
-            try:
-                if fiki.verifying_key(other).public_bytes(s.Encoding.Raw, s.PublicFormat.Raw) == raw:
-                    return other
-            except Exception:
-                continue
-    raise AssertionError('no alias')
+    """Another spelling of the same key: the second character's top two bits are the pad bits
+    CESR leaves, which a lenient decoder ignores. fiki 0.8.0 refuses such a spelling itself."""
+    return aid[0] + ALPHABET[ALPHABET.index(aid[1]) ^ 0b100000] + aid[2:]
+
+
+def test_the_wallet_refuses_an_alias_even_from_a_lenient_key_decoder(monkeypatch):
+    """canonical_aid compares against to_aid itself, so a decoder that ignored pad bits, as fiki
+    did before 0.8.0, still could not hand controller authority to a second spelling (@2j2nu8sd)."""
+    from heti_wallet import app as app_module
+    key = fiki.Key.generate()
+    alias = _alias(key.aid)
+    with pytest.raises(fiki.FikiError):
+        fiki.verifying_key(alias)
+    strict = fiki.verifying_key
+    monkeypatch.setattr(app_module.fiki, 'verifying_key',
+                        lambda aid: strict(key.aid if aid == alias else aid))
+    assert app_module.canonical_aid(key.aid) == key.aid
+    with pytest.raises(fiki.FikiError) as caught:
+        app_module.canonical_aid(alias)
+    assert 'canonical' in str(caught.value)
 
 
 def _plus(aid):
