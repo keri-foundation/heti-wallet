@@ -42,10 +42,11 @@ REGISTRYLESS = 'e.state.unsupported.registryless-disclosure.f'
 PENDING = 'e.state.pending.grant-endorsements.r'
 GENUS = bytes(Counter.makeGVC(version=Version))
 ENVELOPE = {'d', 'u', 'i', 'dt'}
-AGE_SCHEMA = 'EH-ZOEzzWm5hw351zL3IBJiEMDnJiKrv17lQp2JFj8Sb'
-CORE_SCHEMA = 'ECxPtf9IpBUT1pRZK4eaLA8O2jlc1oXYioYjcHo09eUC'
+AGE_SCHEMA = 'EPqXrwPT6b0_KghrrMuIdmuD68Aytv1XK6jU86EumgJV'
+CORE_SCHEMA = 'EN0JtdzBmFuTUzyJG9CXZhtdu-bW0V6L95bsVBzi-cY-'
 DEMO_IDENTITY_SCHEMA = 'EJpYQnX52pXO1j6jdDpfDjQqPbS9TNgRdbjjMOu4L-3A'
-# Sam Smith's Age and Core at keripy 80f77b73, the frozen pin (@ekpb66e2; Age's shape @ir7w5etd).
+# Sam Smith's Age and Core at keripy 927c0cb8, the last planned re-pin (@2j2nu8sd; Age's shape
+# @ir7w5etd). Each policy's edge names its one link and the operator values it may carry.
 AGE_DATES = ('issuedDate', 'expirationDate')
 AGE_CLAIMS = (*AGE_DATES, 'over13', 'over14', 'over15', 'over16', 'over18', 'over21', 'over40',
               'over62', 'over65', 'over67', 'over70')
@@ -54,11 +55,11 @@ CORE_CLAIMS = ('givenName', 'middleName', 'familyName', 'nameSuffix', 'birthDate
 DISCLOSURE_POLICIES = {
     AGE_SCHEMA: {'section': 'A', 'claims': AGE_CLAIMS,
                  'levels': {'compact': (), 'over-21': ('over21',)},
-                 'edge': ('coreIdentity', ['E1E', 'NI2I'])},
+                 'edge': ('coreIdentity', (['E1E', 'NI2I'],))},
     CORE_SCHEMA: {'section': 'a', 'claims': CORE_CLAIMS,
                   'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',),
                              'voter-roll': ('givenName', 'familyName', 'birthDate')},
-                  'edge': ('utahAgent', 'I2I')},
+                  'edge': ('utahAgent', ('DI2I', 'I2I'))},
     DEMO_IDENTITY_SCHEMA: {'section': 'a', 'claims': ('givenName', 'familyName',
                             'birthDate', 'facialImageProof'),
                            'levels': {'compact': (), 'photo-without-birthdate': ('facialImageProof',)},
@@ -143,7 +144,7 @@ def _disclosure_args(schema, sad, level):
             raise WalletError(SECTIONS_UNSUPPORTED, 'The credential edge does not match its disclosure policy.')
         link = edge[edge_policy[0]]
         if (not isinstance(link, dict) or set(link) != {'d', 'u', 'n', 's', 'o'}
-                or link['o'] != edge_policy[1]
+                or link['o'] not in edge_policy[1]
                 or not _withheld(edge['d']) or not _nonce(edge['u'])
                 or not all(_withheld(link[key]) for key in ('d', 'n', 's'))
                 or not _nonce(link['u'])):
