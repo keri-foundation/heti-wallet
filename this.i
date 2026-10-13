@@ -114,6 +114,11 @@ Follow Sam Smith's Core at keripy 80f77b73, the frozen pin = decision:
   why: >
     Daniel approved (2026-10-02) a second re-pin, to WebOfTrust/keripy main 80f77b73, the pin the Summit freezes at on 2026-10-16. Sam's Core there gains only an optional guardians edge group, so CORE_SCHEMA moves to ECxPtf9IpBUT1pRZK4eaLA8O2jlc1oXYioYjcHo09eUC and every disclosure level is unchanged. The wallet's Core policy still requires the edge section to be exactly the utahAgent edge, so a ward's Core, which carries the group, is refused for disclosure rather than disclosed with its guardianship links the levels never listed; a ward's wallet would need its own policy, which no act asks for.
 
+Follow Sam Smith's Core and Age at keripy 927c0cb8, the last planned re-pin = decision:
+  nid: 2j2nu8sd
+  why: >
+    Daniel approved (2026-10-13) a third re-pin, to WebOfTrust/keripy main 927c0cb8, the last re-pin planned before the Summit's 2026-10-16 freeze; a late upstream change reopens it only by Daniel's decision. CORE_SCHEMA moves to EN0JtdzBmFuTUzyJG9CXZhtdu-bW0V6L95bsVBzi-cY- and AGE_SCHEMA to EPqXrwPT6b0_KghrrMuIdmuD68Aytv1XK6jU86EumgJV; their attribute sections are unchanged, so every disclosure level is too. Sam's Core vectors now put DI2I on the utahAgent edge, and the demo issues its Cores that way, so the Core policy accepts DI2I as well as I2I: both say the Core's issuer is the agent credential's issuee, DI2I also admitting its delegate, and heti, which resolves delegators, has already verified whichever one the Core carries before the wallet admits it. Any other operator is still refused for disclosure. Sam's Age gains an optional utahAgent edge and his own Age vector names DI1I among coreIdentity's operators; the demo's Ages carry neither, so the Age policy is unchanged and still discloses only an Age whose edge section is coreIdentity alone under E1E and NI2I. Sam's own Guardian replaces Bakobo's guardian 3.0.0, but the wallet has no guardianship policy, and a ward's Core is still refused for disclosure because the Core policy names only utahAgent (@ekpb66e2).
+
 Present each answer from a holder copy never presented before = decision:
   id: 43nxfelu
   why: >
