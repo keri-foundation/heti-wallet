@@ -24,7 +24,7 @@ BRANDING_ERROR = "e.input.format.wallet-branding-file.f"
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, each --trust-verifier as AID=name or AID=name=OOBI, any --operator as a bare Ed25519 AID, and each --allow-host as NAME.localhost:PORT. Correct the arguments before retrying.\n")
+        self.exit(2, f"{ARGUMENT_ERROR}: Supply a lockbox path, either --witnessless or witness OOBIs with --toad, a port from 1 to 65535, each --trust-verifier as AID=name or AID=name=OOBI, any --operator as a bare Ed25519 AID, each --allow-host as NAME.localhost:PORT, and each --issuer-name as AID=name, once per AID. Correct the arguments before retrying.\n")
 
 
 def main(argv=None):
@@ -43,6 +43,8 @@ def main(argv=None):
     parser.add_argument("--operator")
     # @3pyv09gt: NAME.localhost:PORT authorities accepted beside the loopback ones.
     parser.add_argument("--allow-host", action="append", default=[])
+    # @2jpplxm7: display names for issuer AIDs, shown on the stage page only.
+    parser.add_argument("--issuer-name", action="append", default=[])
     args = parser.parse_args(argv)
     if args.operator is not None:
         try:
@@ -76,6 +78,13 @@ def main(argv=None):
                 parser.error("trusted verifier OOBI")
             verifier_oobis[aid] = oobi
         verifiers[aid] = name
+    issuer_names = {}
+    for spec in args.issuer_name:
+        aid, _, name = spec.partition("=")
+        if (re.fullmatch(r"[BE][A-Za-z0-9_-]{43}", aid) is None or not 1 <= len(name) <= 80
+                or any(ord(char) < 32 or ord(char) == 127 for char in name) or aid in issuer_names):
+            parser.error("issuer name")
+        issuer_names[aid] = name
     if not 1 <= args.port <= 65535:
         parser.error("port")
     if args.witnessless:
@@ -120,7 +129,8 @@ def main(argv=None):
             holder = (Holder(box, **trust) if args.witnessless else
                       Holder(box, witness_oobis=tuple(args.witness), toad=args.toad, **trust))
             app = create_app(holder, port=args.port, pairing_code=code, branding=branding,
-                             operator=args.operator, allowed_hosts=list(args.allow_host))
+                             operator=args.operator, allowed_hosts=list(args.allow_host),
+                             issuer_names=issuer_names)
             print(f"Wallet: http://127.0.0.1:{args.port}\nPairing code: {code}", flush=True)
             uvicorn.run(app, host="127.0.0.1", port=args.port, access_log=False, log_level="critical")
     except (BakoboError, WalletError) as error:

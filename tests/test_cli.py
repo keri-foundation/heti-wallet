@@ -199,3 +199,31 @@ def test_a_verifier_trusted_twice_is_refused(capsys):
     with pytest.raises(SystemExit):
         cli.main(['--lockbox', 'unused', '--witnessless', '--trust-verifier', f'{VERIFIER}=A',
                   '--trust-verifier', f'{VERIFIER}=B'])
+
+
+def test_issuer_names_reach_the_page_configuration(tmp_path, monkeypatch):
+    monkeypatch.setenv('HETI_WALLET_PASSCODE', PASSCODE)
+    monkeypatch.setattr(cli, 'Holder', lambda box, **kw: box)
+    app = Mock()
+    monkeypatch.setattr(cli, 'create_app', app)
+    monkeypatch.setattr(cli.uvicorn, 'run', Mock())
+    other = 'B' + 'D' * 43
+    assert cli.main(['--lockbox', str(tmp_path / 'wallet'), '--create', '--witnessless',
+                     '--issuer-name', f'{VERIFIER}=State of Utah (demo)',
+                     '--issuer-name', f'{other}=Utah County Elections']) == 0
+    assert app.call_args.kwargs['issuer_names'] == {VERIFIER: 'State of Utah (demo)',
+                                                   other: 'Utah County Elections'}
+
+
+@pytest.mark.parametrize('names', [
+    ['no-equals'], [f'{VERIFIER}='], ['Ebad=Name'], [f'{VERIFIER}=' + 'x' * 81],
+    [f'{VERIFIER}=bad\x7fname'], [f'{VERIFIER}=A', f'{VERIFIER}=B'],
+])
+def test_a_malformed_issuer_name_is_refused(names, capsys):
+    argv = ['--lockbox', 'unused', '--witnessless']
+    for spec in names:
+        argv += ['--issuer-name', spec]
+    with pytest.raises(SystemExit) as error:
+        cli.main(argv)
+    assert error.value.code == 2
+    assert 'e.input.format.wallet-arguments.f' in capsys.readouterr().err

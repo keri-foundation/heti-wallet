@@ -51,6 +51,7 @@ async function api(path, method = 'GET', data) {
   return result;
 }
 
+let issuers = {};
 const short = said => typeof said === 'string' && said.length > 12 ? `${said.slice(0, 6)}…${said.slice(-4)}` : String(said ?? '');
 const text = (tag, value, className) => {
   const element = document.createElement(tag); element.textContent = value;
@@ -115,7 +116,7 @@ function face(entry) {
     if ('over21' in values) row('Over 21', values.over21);
   }
   const foot = document.createElement('div'); foot.className = 'card-foot';
-  foot.append(text('span', `Issued by ${short(top.issuer)} · demo`, 'issuer'), text('span', short(top.said), 'said'));
+  foot.append(text('span', Object.hasOwn(issuers, top.issuer) ? `Issued by ${issuers[top.issuer]}` : `Issued by ${short(top.issuer)} · demo`, 'issuer'), text('span', short(top.said), 'said'));
   card.append(head, body);
   const note = receipt ? (entry.items.length > 1 ? `${entry.items.length} receipts` : '')
     : unspent.length > 1 ? `${unspent.length} unlinkable copies`
@@ -319,3 +320,10 @@ $('pair').addEventListener('submit', async event => {
       : error.detail || error.message;
   }
 });
+
+// Issuer names are public configuration the operator chose at startup (@2jpplxm7).
+try {
+  const listed = await (await fetch('/issuers.json', {redirect: 'error'})).json();
+  if (listed && typeof listed === 'object') issuers = Object.fromEntries(
+    Object.entries(listed).filter(([aid, name]) => typeof aid === 'string' && typeof name === 'string'));
+} catch { issuers = {}; }

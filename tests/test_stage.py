@@ -11,6 +11,7 @@ from heti.anchored import produce
 from playwright.async_api import async_playwright, expect
 
 from heti_wallet.app import create_app
+from heti_wallet.errors import WalletError
 from heti_wallet.holder import AGE_SCHEMA
 from tests.fixtures import (AGE_OPERATORS, CORE_SCHEMA_SAID, age_aggregate, age_schema,
                             wallet_fixture)
@@ -34,6 +35,29 @@ def test_the_stage_page_is_served_at_its_own_route_and_the_operator_page_is_unch
     assert operator.text == (STATIC / 'index.html').read_text()
 
 
+ISSUER = 'E' + 'C' * 43
+
+
+def test_known_issuer_names_are_public_read_only_configuration():
+    client = testing.TestClient(create_app(Idle(), port=7433, pairing_code='code',
+                                           issuer_names={ISSUER: 'State of Utah (demo)'}))
+    served = client.simulate_get('/issuers.json', host='127.0.0.1:7433')
+    assert served.status_code == 200 and served.json == {ISSUER: 'State of Utah (demo)'}
+    assert client.simulate_post('/issuers.json', host='127.0.0.1:7433').status_code in (401, 405)
+    empty = testing.TestClient(create_app(Idle(), port=7433, pairing_code='code'))
+    assert empty.simulate_get('/issuers.json', host='127.0.0.1:7433').json == {}
+
+
+@pytest.mark.parametrize('names', [
+    [], {'Ebad': 'Name'}, {ISSUER: ''}, {ISSUER: 'x' * 81}, {ISSUER: 'bad\nname'}, {ISSUER: 7},
+    {('E' + chr(65 + n % 26) * 43): 'Name' for n in range(26)} | {f'E{n:043d}': 'N' for n in range(40)},
+])
+def test_malformed_issuer_names_are_refused(names):
+    with pytest.raises(WalletError) as caught:
+        create_app(Idle(), port=7433, pairing_code='code', issuer_names=names)
+    assert caught.value.code == 'e.input.format.issuer-names.f'
+
+
 def test_the_glyphs_carry_their_licences():
     glyphs = STATIC / 'stage/glyphs'
     for name in ('identity', 'identity.address', 'identity.age', 'misc.file'):
@@ -44,12 +68,13 @@ def test_the_glyphs_carry_their_licences():
 
 
 @asynccontextmanager
-async def served(wallet, code, viewport=(1280, 960)):
+async def served(wallet, code, viewport=(1280, 960), issuer_names=None):
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
     port = sock.getsockname()[1]
     import uvicorn
-    server = uvicorn.Server(uvicorn.Config(create_app(wallet, port=port, pairing_code=code),
+    server = uvicorn.Server(uvicorn.Config(create_app(wallet, port=port, pairing_code=code,
+                                                      issuer_names=issuer_names),
                                            host='127.0.0.1', port=port,
                                            log_level='critical', access_log=False))
     task = asyncio.create_task(server.serve(sockets=[sock]))
@@ -85,11 +110,12 @@ async def test_copies_of_one_schema_show_as_one_card_with_a_copies_note(tmp_path
         for copy in await f.wallet.copies(2):
             await f.wallet.decide(f.wallet.receive(await _age_to(f, copy['aid'])), 'admit')
         assert sum(row['schema'] == AGE_SCHEMA for row in f.wallet.credentials()) == 2
-        async with served(f.wallet, 'stage-copies') as page:
+        async with served(f.wallet, 'stage-copies', issuer_names={f.issuer.aid: 'State of Utah (demo)'}) as page:
             cards = page.locator('#cards .card')
             await expect(cards).to_have_count(1)
             await expect(cards.first).to_contain_text('Age')
             await expect(cards.first).to_contain_text('2 unlinkable copies')
+            await expect(cards.first.locator('.issuer')).to_have_text('Issued by State of Utah (demo)')
             said = f.wallet.credentials()[0]['said']
             pill = await cards.first.locator('.said').text_content()
             assert said not in pill and pill.endswith(said[-4:]) and pill.startswith(said[:6])
@@ -131,6 +157,8 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
             await expect(page.locator('#cards .card')).to_have_count(1)
             await expect(page.locator('#cards .card')).to_contain_text('Utah SEDI ID')
             await expect(page.locator('#cards .card')).to_contain_text(CORE_VALUES['birthDate'])
+            await expect(page.locator('#cards .card .issuer')).to_have_text(
+                f'Issued by {f.issuer.aid[:6]}…{f.issuer.aid[-4:]} · demo')
 
             # An untrusted verifier: refused before anything is previewed.
             f.wallet.verifiers = {}

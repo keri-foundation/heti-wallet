@@ -31,6 +31,8 @@ NOT_FOUND = 'e.state.missing.route.f'
 METHOD = 'e.feature.unsupported.method.f'
 UNKNOWN = 'e.self.unknown.request.f'
 BRAND = 'e.input.format.branding.f'
+ISSUERS = 'e.input.format.issuer-names.f'
+MAX_ISSUERS = 64
 COLORS = {'bg','surface','text','on-surface','muted','primary','on-primary','accent','strong','border'}
 
 
@@ -52,6 +54,21 @@ def validate_branding(config):
     if any(not isinstance(value, str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', value) for value in colors.values()):
         raise WalletError(BRAND, 'Each color must be a six-digit hexadecimal color.')
     return result
+
+
+def validate_issuer_names(names):
+    """@2jpplxm7: operator-asserted display names for issuer AIDs, public and read-only."""
+    if names is None:
+        return {}
+    if (not isinstance(names, dict) or len(names) > MAX_ISSUERS
+            or any(not isinstance(aid, str) or re.fullmatch(r'[BE][A-Za-z0-9_-]{43}', aid) is None
+                   for aid in names)
+            or any(not isinstance(name, str) or not 1 <= len(name) <= 80
+                   or any(ord(char) < 32 or ord(char) == 127 for char in name)
+                   for name in names.values())):
+        raise WalletError(ISSUERS, f'Issuer names must map at most {MAX_ISSUERS} AIDs to names '
+                          'of 1 through 80 printable characters.')
+    return dict(names)
 
 
 def fields(req, schema):
@@ -277,11 +294,13 @@ async def failure(req, resp, ex, params):
                   'args':[],'instance':req.path,'request_id':request_id,'retryable':code.endswith('.r')}).encode()
 
 
-def create_app(holder, *, port=7433, pairing_code=None, branding=None, operator=None, allowed_hosts=()):
+def create_app(holder, *, port=7433, pairing_code=None, branding=None, operator=None, allowed_hosts=(),
+               issuer_names=None):
     brand = validate_branding(branding)
+    issuers = validate_issuer_names(issuer_names)
     # @2lyc2feg: the presenter's phone-wallet page, beside the operator page.
     assets = {'/': ROOT/'index.html', '/stage': ROOT/'stage.html'} | {'/static/'+str(p.relative_to(ROOT)):p for p in ROOT.rglob('*') if p.is_file()}
-    boundary = Boundary(port, pairing_code or secrets.token_urlsafe(32), set(assets)|{'/branding.json'},
+    boundary = Boundary(port, pairing_code or secrets.token_urlsafe(32), set(assets)|{'/branding.json','/issuers.json'},
                         operator=operator, allowed_hosts=allowed_hosts)
     app = falcon.asgi.App(middleware=[boundary])
     app.add_error_handler(Exception, failure)
@@ -289,6 +308,7 @@ def create_app(holder, *, port=7433, pairing_code=None, branding=None, operator=
     for url, path in assets.items():
         app.add_route(url,Static(path.read_bytes(),mimetypes.guess_type(path)[0] or 'application/octet-stream'))
     app.add_route('/branding.json',Static(json.dumps(brand).encode(),'application/json'))
+    app.add_route('/issuers.json',Static(json.dumps(issuers).encode(),'application/json'))
     app.add_route(BASE+'/pair',Pairing(boundary))
     for path, resource in [('/identity',Identity),('/registries',Registries),('/copies',Copies),
                            ('/inbox',Inbox),
