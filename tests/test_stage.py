@@ -1,0 +1,188 @@
+"""The presenter's phone-wallet page at /stage (@2lyc2feg)."""
+import asyncio
+import json
+import socket
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from falcon import testing
+from heti.anchored import produce
+from playwright.async_api import async_playwright, expect
+
+from heti_wallet.app import create_app
+from heti_wallet.holder import AGE_SCHEMA
+from tests.fixtures import (AGE_OPERATORS, CORE_SCHEMA_SAID, age_aggregate, age_schema,
+                            wallet_fixture)
+
+STATIC = Path(__file__).parents[1] / 'src/heti_wallet/static'
+CLERK = 'Salt Lake County Clerk'
+
+
+class Idle:
+    """No holder behaviour is needed to serve a static page."""
+
+
+def test_the_stage_page_is_served_at_its_own_route_and_the_operator_page_is_unchanged():
+    client = testing.TestClient(create_app(Idle(), port=7433, pairing_code='code'))
+    stage = client.simulate_get('/stage', host='127.0.0.1:7433')
+    assert stage.status_code == 200
+    assert stage.headers['content-type'].startswith('text/html')
+    assert '/static/stage.js' in stage.text
+    assert 'Content-Security-Policy' in stage.headers
+    operator = client.simulate_get('/', host='127.0.0.1:7433')
+    assert operator.text == (STATIC / 'index.html').read_text()
+
+
+def test_the_glyphs_carry_their_licences():
+    glyphs = STATIC / 'stage/glyphs'
+    for name in ('identity', 'identity.address', 'identity.age', 'misc.file'):
+        assert (glyphs / f'{name}.svg').is_file()
+    assert 'Phosphor' in (glyphs / 'licenses/phosphor.MIT.txt').read_text()
+    assert 'Apache License' in (glyphs / 'licenses/material-symbols.Apache-2.0.txt').read_text()
+    assert 'Phosphor Icons' in (glyphs / 'ATTRIBUTION.md').read_text()
+
+
+@asynccontextmanager
+async def served(wallet, code):
+    sock = socket.socket()
+    sock.bind(('127.0.0.1', 0))
+    port = sock.getsockname()[1]
+    import uvicorn
+    server = uvicorn.Server(uvicorn.Config(create_app(wallet, port=port, pairing_code=code),
+                                           host='127.0.0.1', port=port,
+                                           log_level='critical', access_log=False))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    try:
+        async with async_playwright() as playwright:
+            browser = await playwright.chromium.launch()
+            page = await browser.new_page(viewport={'width': 1280, 'height': 960})
+            await page.goto(f'http://127.0.0.1:{port}/stage')
+            await page.locator('#code').fill(code)
+            await page.get_by_role('button', name='Pair', exact=True).click()
+            await expect(page.locator('#home')).to_be_visible()
+            await expect(page.locator('#pair')).to_be_hidden()
+            yield page
+            await browser.close()
+    finally:
+        server.should_exit = True
+        await task
+        sock.close()
+
+
+async def _age_to(f, aid):
+    age = await f.registry.issue(schema=f.box.learn_schema(raw=age_schema()),
+        aggregate=age_aggregate(), issuee=aid,
+        edge={'coreIdentity': {'n': f.unverified_core_said, 's': CORE_SCHEMA_SAID,
+                               'o': AGE_OPERATORS}},
+        rules={'l': 'The age assertion follows SEDI governance rules.'}, compact_rules=True)
+    return f.issuer.grant(issuance=age, recipient=aid)
+
+
+async def test_copies_of_one_schema_show_as_one_card_with_a_copies_note(tmp_path):
+    async with wallet_fixture(tmp_path) as f:
+        await f.wallet.registries(1)
+        for copy in await f.wallet.copies(2):
+            await f.wallet.decide(f.wallet.receive(await _age_to(f, copy['aid'])), 'admit')
+        assert sum(row['schema'] == AGE_SCHEMA for row in f.wallet.credentials()) == 2
+        async with served(f.wallet, 'stage-copies') as page:
+            cards = page.locator('#cards .card')
+            await expect(cards).to_have_count(1)
+            await expect(cards.first).to_contain_text('Age')
+            await expect(cards.first).to_contain_text('2 unlinkable copies')
+            said = f.wallet.credentials()[0]['said']
+            pill = await cards.first.locator('.said').text_content()
+            assert said not in pill and pill.endswith(said[-4:]) and pill.startswith(said[:6])
+
+
+def _qr_png(text):
+    import io
+
+    import segno
+    out = io.BytesIO()
+    segno.make(text, error='m', micro=False).save(out, kind='png', scale=6, border=4)
+    return out.getvalue()
+
+
+async def _upload(page, text, name='packet.png'):
+    await page.locator('#more').click()
+    async with page.expect_file_chooser() as chooser:
+        await page.get_by_role('menuitem', name='Upload QR image').click()
+    await (await chooser.value).set_files({'name': name, 'mimeType': 'image/png',
+                                           'buffer': _qr_png(text)})
+
+
+async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_joins_the_stack(
+        tmp_path, monkeypatch):
+    from tests.clerk import CORE_VALUES, Clerk, admitted_core
+
+    async with wallet_fixture(tmp_path) as f:
+        monkeypatch.setattr(produce.OwnFacet, 'oobis', property(lambda self: (
+            f'http://127.0.0.1:{f.oobi_port}/oobi/{self.aid}/controller',)))
+        clerk = await Clerk(f).setup()
+        f.wallet.client = clerk.client()
+        schema, _ = await admitted_core(f)
+        text, _ = clerk.mint(schema=schema, election='UT-2026-GEN', packet='PKT-417')
+        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(packet='PKT-9'))
+        async with served(f.wallet, 'stage-ballot') as page:
+            await expect(page.locator('#title')).to_have_text('Wallet')
+            await expect(page.locator('#holder')).to_have_text(
+                f"{CORE_VALUES['givenName']} {CORE_VALUES['familyName']}")
+            await expect(page.locator('#cards .card')).to_have_count(1)
+            await expect(page.locator('#cards .card')).to_contain_text('Utah SEDI ID')
+            await expect(page.locator('#cards .card')).to_contain_text(CORE_VALUES['birthDate'])
+
+            # An untrusted verifier: refused before anything is previewed.
+            f.wallet.verifiers = {}
+            await _upload(page, text)
+            sheet = page.locator('#refusal')
+            await expect(sheet).to_be_visible()
+            await expect(sheet).to_contain_text("This request isn't from an organization your wallet "
+                                                'trusts. Nothing was shared.')
+            await expect(sheet.locator('.code')).to_have_text('e.rule.presentation-request.verifier.f')
+            await sheet.get_by_role('button', name='Close').click()
+            await expect(sheet).to_be_hidden()
+
+            f.wallet.verifiers = {clerk.facet.aid: CLERK}
+            await _upload(page, forged, 'forged.png')
+            await expect(sheet).to_contain_text('This code was altered after it was signed.')
+            await sheet.get_by_role('button', name='Close').click()
+
+            # The verifier's refusal is read from its named code, without a live voter mismatch.
+            async def voter(route):
+                await route.fulfill(status=409, content_type='application/problem+json', body=json.dumps({
+                    'code': 'e.party.verifier.refused.f',
+                    'title': 'The verifier refused the presentation: e.proof.presentation.voter.f.',
+                    'detail': 'The verifier refused the presentation: e.proof.presentation.voter.f.'}))
+            await page.route('**/answer', voter)
+            await _upload(page, text)
+            request = page.locator('#request')
+            await expect(request).to_be_visible()
+            await request.get_by_role('button', name='Share').click()
+            await expect(sheet).to_contain_text(f'{CLERK} refused: this packet was mailed to a '
+                                                'different voter. Nothing was recorded for this packet.')
+            await sheet.get_by_role('button', name='Close').click()
+            await page.unroute('**/answer')
+
+            await _upload(page, text)
+            await expect(request).to_be_visible()
+            await expect(request).to_contain_text(f'{CLERK} asks for')
+            await expect(request).to_contain_text('from your Utah SEDI ID')
+            await expect(request).to_contain_text('PKT-417')
+            for label, name in (('Given name', 'givenName'), ('Family name', 'familyName'),
+                                ('Date of birth', 'birthDate')):
+                await expect(request).to_contain_text(label)
+                await expect(request).to_contain_text(CORE_VALUES[name])
+            for name in ('middleName', 'nameSuffix', 'facialImageProof', 'legalPresenceStatus'):
+                await expect(request).not_to_contain_text(CORE_VALUES[name])
+            assert await page.locator('select').count() == 0
+            await page.screenshot(path='/tmp/subagent-stagepage-request.png')
+            await request.get_by_role('button', name='Share').click()
+            done = page.locator('#done')
+            await expect(done).to_contain_text(f'Shared with {CLERK}. Receipt saved.')
+            await done.get_by_role('button', name='Done').click()
+            receipt = page.locator('#cards .card', has_text='Ballot packet receipt')
+            await expect(receipt).to_have_count(1)
+            await expect(receipt).to_contain_text('PKT-417')
+            await expect(receipt).to_contain_text('UT-2026-GEN')
+            await page.screenshot(path='/tmp/subagent-stagepage-home.png')
+        assert len(clerk.answers) == 1

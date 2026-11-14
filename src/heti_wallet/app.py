@@ -279,7 +279,8 @@ async def failure(req, resp, ex, params):
 
 def create_app(holder, *, port=7433, pairing_code=None, branding=None, operator=None, allowed_hosts=()):
     brand = validate_branding(branding)
-    assets = {'/': ROOT/'index.html'} | {'/static/'+str(p.relative_to(ROOT)):p for p in ROOT.rglob('*') if p.is_file()}
+    # @2lyc2feg: the presenter's phone-wallet page, beside the operator page.
+    assets = {'/': ROOT/'index.html', '/stage': ROOT/'stage.html'} | {'/static/'+str(p.relative_to(ROOT)):p for p in ROOT.rglob('*') if p.is_file()}
     boundary = Boundary(port, pairing_code or secrets.token_urlsafe(32), set(assets)|{'/branding.json'},
                         operator=operator, allowed_hosts=allowed_hosts)
     app = falcon.asgi.App(middleware=[boundary])
