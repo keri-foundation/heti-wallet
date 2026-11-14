@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from falcon import testing
+import pytest
 from heti.anchored import produce
 from playwright.async_api import async_playwright, expect
 
@@ -43,7 +44,7 @@ def test_the_glyphs_carry_their_licences():
 
 
 @asynccontextmanager
-async def served(wallet, code):
+async def served(wallet, code, viewport=(1280, 960)):
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
     port = sock.getsockname()[1]
@@ -55,7 +56,7 @@ async def served(wallet, code):
     try:
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch()
-            page = await browser.new_page(viewport={'width': 1280, 'height': 960})
+            page = await browser.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
             await page.goto(f'http://127.0.0.1:{port}/stage')
             await page.locator('#code').fill(code)
             await page.get_by_role('button', name='Pair', exact=True).click()
@@ -186,3 +187,47 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
             await expect(receipt).to_contain_text('UT-2026-GEN')
             await page.screenshot(path='/tmp/subagent-stagepage-home.png')
         assert len(clerk.answers) == 1
+
+
+async def _inside(page, selector, frame):
+    box, outer = await page.locator(selector).bounding_box(), await page.locator(frame).bounding_box()
+    view = page.viewport_size
+    assert box is not None and box['height'] > 0, selector
+    for edge in (outer, {'x': 0, 'y': 0, 'width': view['width'], 'height': view['height']}):
+        assert edge['x'] <= box['x'] and box['x'] + box['width'] <= edge['x'] + edge['width'], (selector, box, edge)
+        assert edge['y'] <= box['y'] and box['y'] + box['height'] <= edge['y'] + edge['height'], (selector, box, edge)
+
+
+@pytest.mark.parametrize('viewport', [(390, 844), (1280, 720), (1280, 960)])
+async def test_the_request_sheet_keeps_its_buttons_on_the_phone_screen(tmp_path, monkeypatch, viewport):
+    from tests.clerk import Clerk, admitted_core
+
+    async with wallet_fixture(tmp_path) as f:
+        monkeypatch.setattr(produce.OwnFacet, 'oobis', property(lambda self: (
+            f'http://127.0.0.1:{f.oobi_port}/oobi/{self.aid}/controller',)))
+        clerk = await Clerk(f).setup()
+        f.wallet.verifiers = {clerk.facet.aid: 'Utah County Elections'}
+        f.wallet.client = clerk.client()
+        schema, _ = await admitted_core(f)
+        text, _ = clerk.mint(schema=schema, election='UT-2026-GEN', packet='PKT-417')
+        async with served(f.wallet, 'stage-fit', viewport) as page:
+            await expect(page.locator('#cards .card')).to_have_count(1)
+            await _inside(page, '#scan', '.screen')
+            await _upload(page, text)
+            await expect(page.locator('#request')).to_be_visible()
+            await page.wait_for_timeout(400)  # past the sheet's rise
+            for selector in ('#share', '#decline', '#request-heading'):
+                await _inside(page, selector, '.screen')
+            await page.screenshot(path=f'/tmp/subagent-stagepage-request-{viewport[0]}x{viewport[1]}.png')
+            # Longer content than any demo request carries still leaves the buttons reachable.
+            await page.evaluate('''() => {
+                const more = document.getElementById('request-more'); more.open = true;
+                for (let n = 0; n < 24; n++) {
+                    const dt = document.createElement('dt'); dt.textContent = 'Carried ' + n;
+                    const dd = document.createElement('dd'); dd.textContent = 'a long carried value ' + n;
+                    document.getElementById('request-carried').append(dt, dd);
+                }
+            }''')
+            for selector in ('#share', '#decline', '#request-heading'):
+                await _inside(page, selector, '.screen')
+            await page.screenshot(path=f'/tmp/subagent-stagepage-request-{viewport[0]}x{viewport[1]}-overflow.png')

@@ -33,26 +33,32 @@
 <div id="scrim" hidden></div>
 
 <section id="request" class="sheet" role="dialog" aria-labelledby="request-heading" hidden>
+<div class="sheet-body">
 <h2 id="request-heading"><span id="request-verifier"></span> asks for</h2>
 <dl id="request-disclosed" class="pairs"></dl>
 <p class="from">from your <span id="request-source"></span></p>
 <p id="request-packet" class="packet" hidden>Election <strong id="request-election"></strong> · packet <strong id="request-packet-id"></strong></p>
 <details id="request-more" hidden><summary>Also carried with it</summary><dl id="request-carried" class="pairs small"></dl></details>
+</div>
 <div class="buttons"><button id="decline" class="secondary">Decline</button><button id="share" class="primary">Share</button></div>
 </section>
 
 <section id="done" class="sheet ok" role="dialog" aria-labelledby="done-heading" hidden>
+<div class="sheet-body">
 <div class="badge" aria-hidden="true">✓</div>
 <h2 id="done-heading"></h2>
 <p id="done-detail"></p>
+</div>
 <div class="buttons"><button id="done-close" class="primary">Done</button></div>
 </section>
 
 <section id="refusal" class="sheet bad" role="alertdialog" aria-labelledby="refusal-heading" hidden>
+<div class="sheet-body">
 <div class="badge" aria-hidden="true">!</div>
 <h2 id="refusal-heading"></h2>
 <p id="refusal-detail"></p>
 <p class="code-line">Code <span class="code" id="refusal-code"></span></p>
+</div>
 <div class="buttons"><button id="refusal-close" class="primary">Close</button></div>
 </section>
 
