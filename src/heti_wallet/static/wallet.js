@@ -140,9 +140,8 @@ async function readRequest(text) {
   const summary = await api('requests', 'POST', {payload: text});
   request = summary;
   $('request-verifier').textContent = `${summary.verifier.name} (${summary.verifier.aid})`;
-  $('request-packet').hidden = !summary.packet;
+  $('request-packet').hidden = !summary.election;
   $('request-election').textContent = summary.election || '';
-  $('request-packet-id').textContent = summary.packet || '';
   $('request-asks').textContent = summary.disclose.join(', ');
   $('request-credential').replaceChildren(...summary.credentials.map(said => {
     const option = document.createElement('option'); option.value = said; option.textContent = said; return option;

@@ -149,7 +149,7 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
         f.wallet.client = clerk.client()
         schema, _ = await admitted_core(f)
         text, _ = clerk.mint(schema=schema, election='UT-2026-GEN', packet='PKT-417')
-        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(packet='PKT-9'))
+        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(election='UT-9'))
         async with served(f.wallet, 'stage-ballot') as page:
             await expect(page.locator('#title')).to_have_text('Wallet')
             await expect(page.locator('#holder')).to_have_text(
@@ -202,7 +202,7 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
             await expect(request).to_be_visible()
             await expect(request).to_contain_text(f'{CLERK} asks for')
             await expect(request).to_contain_text('from your Utah SEDI ID')
-            await expect(request).to_contain_text('PKT-417')
+            await expect(request).to_contain_text('Ballot packet for election UT-2026-GEN')
             for label, name in (('Given name', 'givenName'), ('Family name', 'familyName'),
                                 ('Date of birth', 'birthDate')):
                 await expect(request).to_contain_text(label)

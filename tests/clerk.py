@@ -5,6 +5,7 @@ the wallet's delivery path runs on the test's own event loop.
 """
 import base64
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -34,20 +35,20 @@ URL = 'http://clerk.test/v1/imbu/presentations'
 
 
 def request_text(clerk, *, schema, disclose=ROLL, election='UT-2026-GEN', packet='PKT-1',
-                 expires=None, oobi=None, signer=None, nonce='n' * 22, tamper=None):
+                 expires=None, signer=None, nonce=None, tamper=None):
     """A signed request as imbu mints it, with knobs a test can turn."""
     expires = expires or datetime.now(timezone.utc) + timedelta(hours=1)
     request = {'d': '', 'type': REQUEST_TYPE, 'verifier': clerk.facet.aid,
-               'oobi': oobi or clerk.oobi, 'url': URL, 'schema': schema,
-               'disclose': list(disclose), 'nonce': nonce,
+               'url': URL, 'schema': schema, 'ask': list(disclose),
+               'nonce': secrets.token_hex(8) if nonce is None else nonce,
                'expires': expires.strftime('%Y-%m-%dT%H:%M:%SZ')}
     if packet is not None:
-        request.update(election=election, packet=packet)
+        request.update(election=election)  # the packet stays with the clerk (version 2)
     _, request = Saider.saidify(sad=request, label='d', kind=Kinds.json)
     signature = (signer or clerk.facet).sign(data=request['d'].encode()).decode()
     if tamper:
         tamper(request)
-    return json.dumps({'request': request, 'signature': signature}, separators=(',', ':')), request
+    return json.dumps({'req': request, 'sig': signature}, separators=(',', ':')), request
 
 
 class Clerk:
@@ -97,8 +98,8 @@ class Clerk:
 
     def mint(self, **kwargs):
         text, request = request_text(self, **kwargs)
-        if 'packet' in request:
-            self.packets[request['d']] = (request['election'], request['packet'])
+        if 'election' in request:
+            self.packets[request['d']] = (request['election'], kwargs.get('packet', 'PKT-1'))
         return text, request
 
     def client(self):

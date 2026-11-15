@@ -215,9 +215,8 @@ async function readRequest(payload) {
     for (const [name, value] of Object.entries(disclosed)) if (!HEADLINE.includes(name)) entryRow(name, value, $('request-carried'));
     for (const [name, value] of Object.entries(preview.conveyed || {})) entryRow(name, value, $('request-carried'));
     $('request-more').hidden = !$('request-carried').children.length;
-    $('request-packet').hidden = !summary.packet;
+    $('request-packet').hidden = !summary.election;
     $('request-election').textContent = summary.election || '';
-    $('request-packet-id').textContent = summary.packet || '';
     sheet('request');
   } catch (error) { refuse(error, verifier); }
   finally { busy(false); }

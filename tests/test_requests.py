@@ -48,7 +48,7 @@ async def test_the_ballot_flow_discloses_the_roll_keeps_the_receipt_and_seals_th
 
         summary = await f.wallet.take_request(text)
         assert summary['verifier'] == {'aid': clerk.facet.aid, 'name': 'Salt Lake County Clerk'}
-        assert (summary['election'], summary['packet']) == ('UT-2026-GEN', 'PKT-1')
+        assert summary['election'] == 'UT-2026-GEN' and 'packet' not in summary
         assert summary['level'] == 'voter-roll' and summary['credentials'] == [core]
         assert summary['disclose'] == ROLL
 
@@ -86,7 +86,7 @@ async def test_an_age_request_answers_without_a_receipt(tmp_path, reachable):
         await f.wallet.decide(f.wallet.receive(f.grants[1]), 'admit')
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None)
         summary = await f.wallet.take_request(text)
-        assert summary['level'] == 'over-21' and 'packet' not in summary
+        assert summary['level'] == 'over-21' and 'election' not in summary
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         assert preview['disclosed'] == {'over21': True}
         result = await f.wallet.answer(summary['token'], preview['token'])
@@ -122,7 +122,7 @@ async def test_a_tampered_request_fails_its_said(tmp_path):
     async with wallet_fixture(tmp_path) as f:
         clerk = await _setup(f)
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'],
-                             tamper=lambda request: request.update(packet='PKT-2'))
+                             tamper=lambda request: request.update(election='UT-OTHER'))
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
         assert _code(caught) == presentation.REQUEST_SAID
@@ -146,7 +146,6 @@ async def test_the_request_oobi_is_never_fetched(tmp_path, monkeypatch):
         fetched = []
         monkeypatch.setattr(f.box, 'add_other', lambda **kw: fetched.append(kw))
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
-                             oobi='http://169.254.169.254/latest/meta-data/',
                              signer=await f.verifier_box.mint(witnesses=(), toad=0))
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
@@ -161,12 +160,12 @@ async def test_a_trusted_verifier_with_no_key_state_here_is_refused(tmp_path):
         text, request = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
                                    signer=stranger, tamper=None)
         payload = json.loads(text)
-        payload['request']['verifier'] = stranger.aid
+        payload['req']['verifier'] = stranger.aid
         from keri.core.coring import Saider
         from keri.kering import Kinds
-        payload['request']['d'] = ''
-        _, payload['request'] = Saider.saidify(sad=payload['request'], label='d', kind=Kinds.json)
-        payload['signature'] = stranger.sign(data=payload['request']['d'].encode()).decode()
+        payload['req']['d'] = ''
+        _, payload['req'] = Saider.saidify(sad=payload['req'], label='d', kind=Kinds.json)
+        payload['sig'] = stranger.sign(data=payload['req']['d'].encode()).decode()
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(json.dumps(payload))
         assert _code(caught) == presentation.VERIFIER_UNKNOWN
@@ -294,7 +293,8 @@ async def test_delivery_through_a_real_client_reaches_the_url(tmp_path, reachabl
 
 
 @pytest.mark.parametrize('change', [
-    lambda a: a.update(packet='PKT-other'), lambda a: a.update(exchange='E' + 'A' * 43)])
+    lambda a: a.update(election='UT-OTHER'), lambda a: a.update(request='E' + 'B' * 43),
+    lambda a: a.update(exchange='E' + 'A' * 43)])
 async def test_a_receipt_for_another_packet_or_grant_is_forgotten_and_refused(tmp_path, reachable,
                                                                               change):
     async with wallet_fixture(tmp_path) as f:
@@ -343,8 +343,8 @@ async def test_a_receipt_short_of_its_signatures_is_refused(tmp_path, reachable,
 
 
 @pytest.mark.parametrize('payload', [
-    '', 'x' * 5000, 'not json', '[]', '{"request":{}}', '{"request":[],"signature":"s"}',
-    '{"request":{},"signature":""}',
+    '', 'x' * 5000, 'not json', '[]', '{"req":{}}', '{"req":[],"sig":"s"}',
+    '{"req":{},"sig":""}', '{"request":{},"signature":"s"}',
 ])
 def test_malformed_payloads_are_refused_by_shape(payload):
     with pytest.raises(WalletError) as caught:
@@ -354,38 +354,39 @@ def test_malformed_payloads_are_refused_by_shape(payload):
 
 def _good():
     return {'d': 'E' + 'A' * 43, 'type': presentation.REQUEST_TYPE, 'verifier': 'E' + 'B' * 43,
-            'oobi': 'http://w/oobi/x', 'url': 'http://clerk/p', 'schema': 'E' + 'C' * 43,
-            'disclose': ['givenName'], 'nonce': 'n', 'expires': '2030-01-01T00:00:00Z'}
+            'url': 'http://clerk/p', 'schema': 'E' + 'C' * 43,
+            'ask': ['givenName'], 'nonce': 'n', 'expires': '2030-01-01T00:00:00Z'}
 
 
 @pytest.mark.parametrize('change', [
     lambda r: r.update(type='other'), lambda r: r.update(verifier='nope'),
-    lambda r: r.update(schema='x'), lambda r: r.update(disclose=[]),
-    lambda r: r.update(disclose=['a', 'a']), lambda r: r.update(disclose=['bad label']),
-    lambda r: r.update(disclose='givenName'), lambda r: r.update(url='ftp://x/y'),
-    lambda r: r.update(oobi='nope'), lambda r: r.update(nonce=7), lambda r: r.update(nonce=''),
-    lambda r: r.update(election='E', packet='bad packet'), lambda r: r.pop('nonce'),
+    lambda r: r.update(schema='x'), lambda r: r.update(ask=[]),
+    lambda r: r.update(ask=['a', 'a']), lambda r: r.update(ask=['bad label']),
+    lambda r: r.update(ask='givenName'), lambda r: r.update(url='ftp://x/y'),
+    lambda r: r.update(oobi='http://w/oobi/x'), lambda r: r.update(nonce=7),
+    lambda r: r.update(nonce=''), lambda r: r.update(election='bad election'),
+    lambda r: r.update(election='E', packet='P'), lambda r: r.pop('nonce'),
     lambda r: r.update(extra='x'), lambda r: r.update(d='x'),
-    lambda r: r.update(disclose=[{}]), lambda r: r.update(disclose=[['a']])])
+    lambda r: r.update(ask=[{}]), lambda r: r.update(ask=[['a']])])
 def test_malformed_requests_are_refused_by_shape(change):
     request = _good()
     change(request)
     with pytest.raises(WalletError) as caught:
-        presentation.parse(json.dumps({'request': request, 'signature': 'sig'}))
+        presentation.parse(json.dumps({'req': request, 'sig': 'sig'}))
     assert _code(caught) == presentation.REQUEST_FORMAT
 
 
 def test_a_said_that_cannot_be_recomputed_or_does_not_match_is_refused(monkeypatch):
     request = _good()
     with pytest.raises(WalletError) as caught:
-        presentation.parse(json.dumps({'request': request, 'signature': 'sig'}))
+        presentation.parse(json.dumps({'req': request, 'sig': 'sig'}))
     assert _code(caught) == presentation.REQUEST_SAID
 
     def broken(**kwargs):
         raise ValueError('no')
     monkeypatch.setattr(presentation.Saider, 'saidify', broken)
     with pytest.raises(WalletError) as caught:
-        presentation.parse(json.dumps({'request': request, 'signature': 'sig'}))
+        presentation.parse(json.dumps({'req': request, 'sig': 'sig'}))
     assert _code(caught) == presentation.REQUEST_SAID
 
 
@@ -427,7 +428,7 @@ async def test_a_request_that_expires_while_pending_is_not_delivered(tmp_path, r
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         f.wallet.clock = lambda: presentation.expires_at(
-            json.loads(text)['request']) + 1
+            json.loads(text)['req']) + 1
         with pytest.raises(WalletError) as caught:
             await f.wallet.answer(summary['token'], preview['token'])
         assert _code(caught) == presentation.REQUEST_EXPIRED
