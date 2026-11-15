@@ -13,7 +13,7 @@ const RECEIPT = 'EHgmOzuf8cbn8ApkJthSRpIbHPVRE66EIfbOm7Detc3g'; // bakobo/schema
 const TYPES = {
   [CORE]: {title: 'Utah SEDI ID', category: 'identity', glyph: 'identity', rank: 4},
   [AGE]: {title: 'Age', category: 'identity-age', glyph: 'identity.age', rank: 3},
-  [RESIDENCE]: {title: 'Utah Residence', category: 'identity-address', glyph: 'identity.address', rank: 2},
+  [RESIDENCE]: {title: 'Utah Residence', category: 'identity-address', glyph: 'identity.address', rank: 2, secondary: true},
   [RECEIPT]: {title: 'Ballot packet receipt', category: 'receipt', glyph: 'misc.file', rank: 0},
 };
 const OTHER = {title: 'Credential', category: 'other', glyph: 'misc.file', rank: 1};
@@ -64,6 +64,10 @@ const when = value => {
     ? `${moment.toLocaleString('en-US', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC'})} UTC` : value;
 };
 const shown = value => value === true ? 'Yes' : value === false ? 'No' : typeof value === 'string' ? value : JSON.stringify(value);
+// A birth date the credential carries as a full timestamp reads as its date alone. Display only:
+// the credential, and what is shared, keep the issuer's exact value.
+const stageDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) ? value.slice(0, 10) : value;
+window.stageDate = stageDate;
 
 // --- reading blocks ---------------------------------------------------------------------
 // A block's value is a claim object {d, u, value}, a plain value, or a digest when withheld.
@@ -100,7 +104,7 @@ function face(entry) {
   const top = receipt ? entry.items[entry.items.length - 1] : (unspent[0] || entry.items[0]);
   const values = claims(top);
   const card = document.createElement('article');
-  card.className = `card ${type.category}`; card.tabIndex = 0;
+  card.className = `card ${type.category}${type.secondary ? ' secondary' : ''}`; card.tabIndex = 0;
   card.dataset.schema = entry.schema;
   const glyph = document.createElement('span'); glyph.className = 'glyph'; glyph.setAttribute('aria-hidden', 'true');
   glyph.style.setProperty('--glyph', `url("/static/stage/glyphs/${type.glyph}.svg")`);
@@ -112,7 +116,7 @@ function face(entry) {
     row('Election', values.election); row('Packet', values.packet); row('Held', when(values.heldAt));
   } else {
     const name = [values.givenName, values.familyName].filter(part => typeof part === 'string').join(' ');
-    row('Name', name); row('Date of birth', values.birthDate);
+    row('Name', name); row('Date of birth', stageDate(values.birthDate));
     if ('over21' in values) row('Over 21', values.over21);
   }
   const foot = document.createElement('div'); foot.className = 'card-foot';
@@ -191,7 +195,7 @@ function refuse(error, verifier) {
 
 // --- answering a request ----------------------------------------------------------------
 let pending = null;
-function entryRow(term, value, list) { list.append(text('dt', LABELS[term] || term), text('dd', shown(value))); }
+function entryRow(term, value, list) { list.append(text('dt', LABELS[term] || term), text('dd', shown(term === 'birthDate' ? stageDate(value) : value))); }
 
 async function readRequest(payload) {
   stopCamera(); closeMenu(); sheet(null); pending = null; busy(true);

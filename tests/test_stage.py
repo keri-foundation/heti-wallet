@@ -157,6 +157,12 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
             await expect(page.locator('#cards .card')).to_have_count(1)
             await expect(page.locator('#cards .card')).to_contain_text('Utah SEDI ID')
             await expect(page.locator('#cards .card')).to_contain_text(CORE_VALUES['birthDate'])
+            # A birth date carried as a full timestamp is shown as its date alone (Daniel,
+            # 2026-11-14); the credential and what is shared are unchanged.
+            assert await page.evaluate(
+                "window.stageDate('1990-02-03T00:00:00.000000+00:00')") == '1990-02-03'
+            assert await page.evaluate("window.stageDate('1990-02-03')") == '1990-02-03'
+            assert await page.evaluate("window.stageDate('not a date')") == 'not a date'
             await expect(page.locator('#cards .card .issuer')).to_have_text(
                 f'Issued by {f.issuer.aid[:6]}…{f.issuer.aid[-4:]} · demo')
 
@@ -259,3 +265,15 @@ async def test_the_request_sheet_keeps_its_buttons_on_the_phone_screen(tmp_path,
             for selector in ('#share', '#decline', '#request-heading'):
                 await _inside(page, selector, '.screen')
             await page.screenshot(path=f'/tmp/subagent-stagepage-request-{viewport[0]}x{viewport[1]}-overflow.png')
+
+
+def test_the_residence_card_is_styled_as_secondary():
+    # Daniel, 2026-11-14: the Residence card should read as a different credential we are not
+    # focused on: greyer, about 80% as wide and centred, in a smaller font.
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "src" / "heti_wallet" / "static"
+    css = (root / "stage.css").read_text()
+    rule = css[css.index(".card.secondary {"):].split("}", 1)[0]
+    for needed in ("left: 10%", "right: 10%", "font-size"):
+        assert needed in rule, needed
+    assert "secondary: true" in (root / "stage.js").read_text()
