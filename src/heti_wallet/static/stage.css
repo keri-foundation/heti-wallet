@@ -108,3 +108,5 @@ details {margin-top: 10px; font-size: 14px; color: var(--muted)}
   filter: saturate(0.6)}
 .card.secondary .card-head h3 {font-size: 16px}
 .card.secondary .card-body {font-size: 13px}
+/* The credential a receipt rests on, once the receipt is held: 90% of the receipt's width, greyed. */
+.card.receded {left: 5%; right: 5%; background: #ebe7e2; color: #3d3833; filter: saturate(0.75)}

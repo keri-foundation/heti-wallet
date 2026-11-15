@@ -1,6 +1,7 @@
 """The presenter's phone-wallet page at /stage (@2lyc2feg)."""
 import asyncio
 import json
+import re
 import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -219,7 +220,18 @@ async def test_a_scanned_packet_is_shared_without_a_copy_choice_and_its_receipt_
             await expect(receipt).to_have_count(1)
             await expect(receipt).to_contain_text('PKT-417')
             await expect(receipt).to_contain_text('UT-2026-GEN')
-            await page.screenshot(path='/tmp/subagent-stagepage-home.png')
+            # The ID the receipt rests on steps back, so the two read as two cards (Daniel).
+            sedi = page.locator('#cards .card', has_text='Utah SEDI ID')
+            await expect(sedi).to_have_class(re.compile(r'\breceded\b'))
+            await expect(receipt).not_to_have_class(re.compile(r'\breceded\b'))
+            widths = await page.evaluate('''() => [...document.querySelectorAll('#cards .card')]
+                .map(card => [card.textContent.includes('Ballot packet receipt'),
+                              card.textContent.includes('Utah SEDI ID'),
+                              card.getBoundingClientRect().width])''')
+            receipt_width = next(w for is_receipt, _, w in widths if is_receipt)
+            sedi_width = next(w for _, is_sedi, w in widths if is_sedi)
+            assert abs(sedi_width / receipt_width - 0.9) < 0.02
+            await page.screenshot(path='/tmp/heti-wallet-stage-receipt.png')
         assert len(clerk.answers) == 1
 
 

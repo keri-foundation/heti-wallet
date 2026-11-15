@@ -104,7 +104,10 @@ function face(entry) {
   const top = receipt ? entry.items[entry.items.length - 1] : (unspent[0] || entry.items[0]);
   const values = claims(top);
   const card = document.createElement('article');
-  card.className = `card ${type.category}${type.secondary ? ' secondary' : ''}`; card.tabIndex = 0;
+  // Once a receipt is held it is the news, so the credential it rests on steps back: narrower and
+  // greyer, so the two read as two credentials (Daniel, 2026-11-14).
+  const receded = !receipt && !type.secondary && groups.has(RECEIPT);
+  card.className = `card ${type.category}${type.secondary ? ' secondary' : ''}${receded ? ' receded' : ''}`; card.tabIndex = 0;
   card.dataset.schema = entry.schema;
   const glyph = document.createElement('span'); glyph.className = 'glyph'; glyph.setAttribute('aria-hidden', 'true');
   glyph.style.setProperty('--glyph', `url("/static/stage/glyphs/${type.glyph}.svg")`);
