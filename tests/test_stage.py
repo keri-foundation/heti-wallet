@@ -69,7 +69,7 @@ def test_the_glyphs_carry_their_licences():
 
 
 @asynccontextmanager
-async def served(wallet, code, viewport=(1280, 960), issuer_names=None):
+async def served(wallet, code, viewport=(1280, 960), issuer_names=None, query=''):
     sock = socket.socket()
     sock.bind(('127.0.0.1', 0))
     port = sock.getsockname()[1]
@@ -83,7 +83,7 @@ async def served(wallet, code, viewport=(1280, 960), issuer_names=None):
         async with async_playwright() as playwright:
             browser = await playwright.chromium.launch()
             page = await browser.new_page(viewport={'width': viewport[0], 'height': viewport[1]})
-            await page.goto(f'http://127.0.0.1:{port}/stage')
+            await page.goto(f'http://127.0.0.1:{port}/stage{query}')
             await page.locator('#code').fill(code)
             await page.get_by_role('button', name='Pair', exact=True).click()
             await expect(page.locator('#home')).to_be_visible()
@@ -115,12 +115,26 @@ async def test_copies_of_one_schema_show_as_one_card_with_a_copies_note(tmp_path
             cards = page.locator('#cards .card')
             await expect(cards).to_have_count(1)
             await expect(cards.first).to_contain_text('Age')
-            await expect(cards.first).to_contain_text('2 unlinkable copies')
+            await expect(cards.first).to_contain_text('2 unlinked permutations')
             await expect(cards.first.locator('.issuer')).to_have_text('Issued by State of Utah (demo)')
             said = f.wallet.credentials()[0]['said']
             pill = await cards.first.locator('.said').text_content()
             assert said not in pill and pill.endswith(said[-4:]) and pill.startswith(said[:6])
 
+
+
+async def test_the_stage_url_can_claim_a_larger_pool_of_permutations(tmp_path):
+    # @7wq5hppl: the harness asks for 50; a claim below the real count, or not a whole number,
+    # is ignored and the true count shows.
+    async with wallet_fixture(tmp_path) as f:
+        await f.wallet.registries(1)
+        for copy in await f.wallet.copies(2):
+            await f.wallet.decide(f.wallet.receive(await _age_to(f, copy['aid'])), 'admit')
+        for query, shown in (('?pool=50', '50 unlinked permutations'),
+                             ('?pool=1', '2 unlinked permutations'),
+                             ('?pool=lots', '2 unlinked permutations')):
+            async with served(f.wallet, f'stage-claim{len(query)}', query=query) as page:
+                await expect(page.locator('#cards .card').first).to_contain_text(shown)
 
 def _qr_png(text):
     import io

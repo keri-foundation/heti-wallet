@@ -97,6 +97,9 @@ function group(credentials) {
   return result;
 }
 
+const CLAIMED = (value => /^[0-9]+$/.test(value) ? Number(value) : 0)(
+  new URLSearchParams(location.search).get('pool') || '');
+
 function face(entry) {
   const type = TYPES[entry.schema] || OTHER;
   const unspent = entry.items.filter(item => !item.used);
@@ -125,9 +128,11 @@ function face(entry) {
   const foot = document.createElement('div'); foot.className = 'card-foot';
   foot.append(text('span', Object.hasOwn(issuers, top.issuer) ? `Issued by ${issuers[top.issuer]}` : `Issued by ${short(top.issuer)} · demo`, 'issuer'), text('span', short(top.said), 'said'));
   card.append(head, body);
+  // @7wq5hppl: /stage?pool=N claims a pool of N, less the copies already presented.
+  const pool = Math.max(unspent.length, CLAIMED - (entry.items.length - unspent.length));
   const note = receipt ? (entry.items.length > 1 ? `${entry.items.length} receipts` : '')
-    : unspent.length > 1 ? `${unspent.length} unlinkable copies`
-    : unspent.length === 0 ? 'Every copy has been presented' : '';
+    : unspent.length === 0 ? 'Every copy has been presented'
+    : pool > 1 ? `${pool} unlinked permutations` : '';
   if (note) card.append(text('p', note, 'copies'));
   card.append(foot);
   const front = () => { order = [...order.filter(schema => schema !== entry.schema), entry.schema]; layout(); };
