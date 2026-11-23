@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wallet</title><link rel="icon" href="/static/brand/trustmark.svg"><link rel="stylesheet" href="/static/stage.css"><script src="/static/jsqr/jsQR.js"></script><script type="module" src="/static/stage.js"></script></head>
+<body>
+<div class="phone"><div class="screen">
+<div class="notch" aria-hidden="true"></div>
+
+<section id="pair-view" class="view">
+<h1>Wallet</h1>
+<p>Enter the pairing code printed by the holder service.</p>
+<form id="pair"><label for="code">Pairing code</label><input id="code" autocomplete="off" required type="password"><button class="primary">Pair</button></form>
+<p id="pair-status" role="status"></p>
+</section>
+
+<section id="home" class="view" hidden>
+<header class="top"><div><h1 id="title">Wallet</h1><p id="holder"></p></div>
+<div class="menu-wrap"><button id="more" class="icon" aria-label="More" aria-haspopup="menu" aria-expanded="false">⋯</button>
+<div id="menu" role="menu" hidden><button role="menuitem" id="upload">Upload QR image</button></div></div></header>
+<p id="paired-note" class="note">Paired. Don't reload this page: the pairing code works only once.</p>
+<p id="empty" class="note" hidden>No credentials yet.</p>
+<div id="cards" class="stack"></div>
+<div class="actions"><button id="scan" class="scan">Scan</button></div>
+<input id="qr-image" type="file" accept="image/*" hidden>
+</section>
+
+<section id="camera-view" class="overlay" hidden>
+<video id="camera" playsinline muted></video>
+<div class="reticle" aria-hidden="true"></div>
+<p class="hint">Hold the code up to the camera.</p>
+<button id="stop-scan" class="secondary">Cancel</button>
+</section>
+
+<div id="scrim" hidden></div>
+
+<section id="request" class="sheet" role="dialog" aria-labelledby="request-heading" hidden>
+<div class="sheet-body">
+<h2 id="request-heading"><span id="request-verifier"></span> asks for</h2>
+<dl id="request-disclosed" class="pairs"></dl>
+<p class="from">from your <span id="request-source"></span></p>
+<p id="request-packet" class="packet" hidden>Ballot packet for election <strong id="request-election"></strong></p>
+<details id="request-more" hidden><summary>Also carried with it</summary><dl id="request-carried" class="pairs small"></dl></details>
+</div>
+<div class="buttons"><button id="decline" class="secondary">Decline</button><button id="share" class="primary">Share</button></div>
+</section>
+
+<section id="done" class="sheet ok" role="dialog" aria-labelledby="done-heading" hidden>
+<div class="sheet-body">
+<div class="badge" aria-hidden="true">✓</div>
+<h2 id="done-heading"></h2>
+<p id="done-detail"></p>
+</div>
+<div class="buttons"><button id="done-close" class="primary">Done</button></div>
+</section>
+
+<section id="refusal" class="sheet bad" role="alertdialog" aria-labelledby="refusal-heading" hidden>
+<div class="sheet-body">
+<div class="badge" aria-hidden="true">!</div>
+<h2 id="refusal-heading"></h2>
+<p id="refusal-detail"></p>
+<p class="code-line">Code <span class="code" id="refusal-code"></span></p>
+</div>
+<div class="buttons"><button id="refusal-close" class="primary">Close</button></div>
+</section>
+
+<p id="busy" class="busy" role="status" hidden>Checking…</p>
+</div></div>
+</body></html>

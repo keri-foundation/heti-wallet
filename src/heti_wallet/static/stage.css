@@ -1,0 +1,112 @@
+@import url('/static/brand/tokens.css');
+@font-face {font-family:'Noto Sans'; src:url('/static/brand/sans.ttf'); font-weight:100 900; font-display:swap}
+@font-face {font-family:'Noto Sans Mono'; src:url('/static/brand/mono.ttf'); font-weight:100 900; font-display:swap}
+
+:root {
+  --page: #15120f; --screen: #f4f1ee; --ink: #26221f; --muted: #6b625b; --paper: #ffffff;
+  --identity: #2f5d9e; --identity-age: #7a4fa3; --identity-address: #2e7d5b; --receipt: #d9682e; --other: #8c8079;
+  --ok: #2e7d5b; --bad: #b3261e; --primary: #ef8b57; --on-primary: #2a160b;
+  font-family: var(--bk-font-sans); color: var(--ink); line-height: 1.4;
+}
+* {box-sizing: border-box}
+html, body {margin: 0; min-height: 100%; background: var(--page)}
+body {display: grid; place-items: center; min-height: 100vh; padding: 24px 16px}
+[hidden] {display: none !important}
+
+.phone {width: 390px; max-width: 100%; height: 844px; max-height: calc(100vh - 32px); border-radius: 54px; padding: 12px;
+  background: #050505; box-shadow: 0 0 0 2px #3a3530, 0 30px 80px rgba(0,0,0,.6)}
+.screen {position: relative; height: 100%; border-radius: 42px; overflow: hidden; background: var(--screen); display: flex; flex-direction: column}
+.notch {position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 112px; height: 30px; border-radius: 16px; background: #050505; z-index: 50}
+
+.view {flex: 1; overflow-y: auto; padding: 56px 20px 24px; display: flex; flex-direction: column}
+h1 {font-size: 34px; margin: 0; color: var(--ink); letter-spacing: -.01em}
+#holder {margin: 2px 0 0; font-size: 17px; color: var(--muted); min-height: 1.4em}
+.note {font-size: 13px; color: var(--muted); margin: 8px 0 14px}
+
+button {font: inherit; cursor: pointer; border: 0; border-radius: 999px; padding: 12px 20px; font-weight: 650; font-size: 17px}
+button:disabled {opacity: .5; cursor: default}
+:focus-visible {outline: 3px solid var(--identity); outline-offset: 3px}
+.primary {background: var(--primary); color: var(--on-primary)}
+.secondary {background: #e4ded8; color: var(--ink)}
+.icon {background: transparent; color: var(--ink); font-size: 26px; padding: 4px 12px; line-height: 1}
+
+#pair {display: flex; flex-direction: column; gap: 10px; margin-top: 24px}
+#pair label {font-weight: 600}
+#pair input {font: inherit; font-size: 18px; padding: 12px 14px; border: 1px solid #b9b0a8; border-radius: 12px; background: #fff}
+#pair-status {color: var(--bad); min-height: 1.4em}
+
+.top {display: flex; justify-content: space-between; align-items: flex-start}
+.menu-wrap {position: relative}
+#menu {position: absolute; right: 0; top: 40px; z-index: 40; background: #fff; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2); padding: 6px; min-width: 190px}
+#menu button {width: 100%; text-align: left; background: transparent; color: var(--ink); border-radius: 10px; font-weight: 500; font-size: 16px}
+#menu button:hover {background: #f1ece7}
+
+/* The stack: each card behind the front one shows a 56px band (layout() sets top and z-index). */
+.stack {position: relative; margin: 4px 0 20px; transition: height .2s ease}
+.card {position: absolute; left: 0; right: 0; height: 220px; background: var(--paper); border-radius: 18px;
+  padding: 14px 16px 12px 26px; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 8px 20px rgba(0,0,0,.12);
+  overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: top .22s ease}
+.card::before {content: ''; position: absolute; inset: 0 auto 0 0; width: 10px; background: var(--band)}
+.card.front {cursor: default}
+.card.identity {--band: var(--identity)} .card.identity-age {--band: var(--identity-age)}
+.card.identity-address {--band: var(--identity-address)} .card.receipt {--band: var(--receipt)} .card.other {--band: var(--other)}
+.card-head {display: flex; align-items: center; gap: 10px; height: 28px}
+.card-head h3 {margin: 0; font-size: 19px}
+.glyph {width: 26px; height: 26px; flex: none; background: var(--band);
+  -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat}
+.card-body {display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 16px 0 0; font-size: 15px}
+.card-body dt {color: var(--muted)} .card-body dd {margin: 0; font-weight: 600; overflow-wrap: anywhere}
+.copies {margin: 8px 0 0; font-size: 13px; color: var(--band); font-weight: 650}
+.card-foot {margin-top: auto; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted)}
+.said {font-family: var(--bk-font-mono); background: #f1ece7; border-radius: 999px; padding: 2px 8px}
+
+.actions {margin-top: auto; padding-top: 8px; display: flex; justify-content: center}
+.scan {width: 100%; padding: 18px; font-size: 22px; background: var(--ink); color: #fff; border-radius: 22px}
+
+.overlay {position: absolute; inset: 0; z-index: 60; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff}
+.overlay video {width: 100%; max-height: 70%; object-fit: cover}
+.reticle {position: absolute; width: 220px; height: 220px; border: 3px solid rgba(255,255,255,.85); border-radius: 22px; top: 50%; left: 50%; transform: translate(-50%, -62%)}
+.hint {margin: 0; font-size: 16px}
+
+#scrim {position: absolute; inset: 0; z-index: 70; background: rgba(20,16,12,.45); animation: fade .18s ease}
+.sheet {position: absolute; left: 0; right: 0; bottom: 0; z-index: 80; background: #fff; border-radius: 26px 26px 0 0;
+  box-shadow: 0 -10px 30px rgba(0,0,0,.25); max-height: calc(100% - 44px); display: flex; flex-direction: column; overflow: hidden; animation: rise .22s ease-out}
+/* The buttons are the sheet's footer and never scroll away; only the body above them scrolls. */
+.sheet-body {flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 20px 6px}
+.sheet h2 {margin: 0 0 10px; font-size: 20px; line-height: 1.25}
+.pairs {display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 16px}
+.pairs dt {color: var(--muted)} .pairs dd {margin: 0; font-weight: 650; overflow-wrap: anywhere}
+.pairs.small {font-size: 14px; margin-top: 8px}
+.from {margin: 10px 0 2px; color: var(--muted)}
+.packet {margin: 4px 0; font-size: 15px}
+details {margin-top: 10px; font-size: 14px; color: var(--muted)}
+.buttons {flex: none; display: flex; gap: 12px; padding: 12px 20px 22px; background: #fff; border-top: 1px solid #ece6e0}
+.buttons button {flex: 1}
+.badge {width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 800; color: #fff; margin-bottom: 12px}
+.ok .badge {background: var(--ok)}
+.bad {border-top: 6px solid var(--bad)} .badge + h2 {margin-top: 0} .bad .badge {background: var(--bad)} .bad h2 {color: var(--bad)}
+.code-line {font-size: 12px; color: var(--muted); margin: 10px 0 0}
+.code {font-family: var(--bk-font-mono)}
+.busy {position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 90; margin: 0;
+  background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 15px}
+
+@keyframes rise {from {transform: translateY(100%)} to {transform: none}}
+@keyframes fade {from {opacity: 0} to {opacity: 1}}
+@media (prefers-reduced-motion: reduce) {
+  .sheet, #scrim {animation: none} .card, .stack {transition: none}
+}
+@media (max-height: 700px) {.phone {height: calc(100vh - 32px)}}
+/* On a real phone the page is the phone: no drawn frame. */
+@media (max-width: 440px) {
+  body {padding: 0; display: block}
+  .phone {width: 100%; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; padding: 0; box-shadow: none}
+  .screen {border-radius: 0} .notch {display: none} .view {padding-top: 24px}
+}
+
+/* A credential the demo is not about (Daniel, 2026-11-14): greyer, narrower, quieter. */
+.card.secondary {left: 10%; right: 10%; background: #dcd8d3; color: #4d4843; font-size: 0.85em;
+  filter: saturate(0.6)}
+.card.secondary .card-head h3 {font-size: 16px}
+.card.secondary .card-body {font-size: 13px}
+/* The credential a receipt rests on, once the receipt is held: 90% of the receipt's width, greyed. */
+.card.receded {left: 5%; right: 5%; background: #ebe7e2; color: #3d3833; filter: saturate(0.75)}

@@ -474,7 +474,7 @@ class Holder:
         token = secrets.token_urlsafe(24)
         self._requests.add(token, {'request': request, 'level': level})
         summary = {'token': token, 'verifier': {'aid': request['verifier'], 'name': name},
-                   'schema': request['schema'], 'level': level, 'disclose': request['disclose'],
+                   'schema': request['schema'], 'level': level, 'disclose': request['ask'],
                    'expires': request['expires'], 'credentials': held}
         for field in presentation.BALLOT:
             if field in request:
@@ -483,7 +483,7 @@ class Holder:
 
     def _level(self, request):
         policy = DISCLOSURE_POLICIES.get(request['schema'])
-        wanted = set(request['disclose'])
+        wanted = set(request['ask'])
         for level, labels in (policy or {}).get('levels', {}).items():
             if labels and set(labels) == wanted:
                 return level
@@ -536,7 +536,7 @@ class Holder:
             result = {'answer': {key: answer.get(key) for key in
                                  ('request', 'presenter', 'grant', 'heldAt', 'disclosed')},
                       'receipt': None}
-            if 'packet' in request:
+            if 'election' in request:
                 result['receipt'] = await self._receipt(facet, request, answer, exchange)
             result['seal'] = seal
             # The request itself is spent only once answered and receipted; its copy was spent

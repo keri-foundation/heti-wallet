@@ -59,7 +59,7 @@ async def test_registered_endpoints_never_expose_holder_keys(tmp_path, caplog, c
         caplog.set_level(logging.DEBUG)
         secrets, private_key = _holder_key_material(fixture.box, fixture.wallet.facet)
         app = create_app(fixture.wallet, port=PORT, pairing_code='security-pair-code')
-        static = {('/', 'GET'), ('/branding.json', 'GET')} | {
+        static = {('/', 'GET'), ('/stage', 'GET'), ('/branding.json', 'GET'), ('/issuers.json', 'GET')} | {
             ('/static/' + str(path.relative_to(ROOT)), 'GET')
             for path in ROOT.rglob('*') if path.is_file()
         }

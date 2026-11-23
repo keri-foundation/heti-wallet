@@ -140,7 +140,7 @@ async def test_the_ballot_packet_is_read_from_an_image_and_answered_in_the_brows
         fixture.wallet.client = clerk.client()
         schema, core = await admitted_core(fixture)
         text, _ = clerk.mint(schema=schema, election='UT-2026-GEN', packet='PKT-417')
-        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(packet='PKT-9'))
+        forged, _ = clerk.mint(schema=schema, tamper=lambda request: request.update(election='UT-9'))
         sock = socket.socket()
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -166,7 +166,7 @@ async def test_the_ballot_packet_is_read_from_an_image_and_answered_in_the_brows
                     'mimeType': 'image/png', 'buffer': _qr_png(text)})
                 await expect(page.locator('#request-panel')).to_be_visible()
                 await expect(page.locator('#request-verifier')).to_contain_text('Salt Lake County Clerk')
-                await expect(page.locator('#request-packet-id')).to_have_text('PKT-417')
+                await expect(page.locator('#request-election')).to_have_text('UT-2026-GEN')
                 await expect(page.locator('#request-asks')).to_have_text(', '.join(ROLL))
                 await page.locator('#request-preview').click()
                 await expect(page.locator('#request-disclosure')).to_be_visible()
