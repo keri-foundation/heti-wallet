@@ -45,7 +45,11 @@ async function api(path, method = 'GET', data) {
   if (body) headers['Content-Type'] = 'application/json';
   const response = await fetch(url, {method, headers, body, redirect: 'error'});
   let result;
-  try { result = await response.json(); } catch { result = {}; }
+  try { result = await response.json(); } catch { result = null; }
+  // A 200 whose body is not a JSON object proves nothing (the hostile pass on #9, p1.1).
+  if (response.ok && (result === null || typeof result !== 'object')) throw new Refusal(
+    'e.self.unknown.response.f', 'The holder service answered with something that is not JSON.');
+  result ||= {};
   if (!response.ok) throw new Refusal(String(result.code || 'e.self.unknown.response.f'),
     String(result.detail || result.title || 'The holder service refused the request.'));
   return result;
@@ -97,7 +101,7 @@ function group(credentials) {
   return result;
 }
 
-const CLAIMED = (value => /^[0-9]+$/.test(value) ? Number(value) : 0)(
+const CLAIMED = (value => /^[0-9]+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : 0)(
   new URLSearchParams(location.search).get('pool') || '');
 
 function face(entry) {
@@ -237,6 +241,9 @@ $('share').addEventListener('click', async () => {
   busy(true);
   try {
     const result = await api(`requests/${encodeURIComponent(current.summary.token)}/answer`, 'POST', {preview: current.preview.token});
+    // Shared means the holder service delivered a grant; anything less is not a share.
+    if (!result.answer || typeof result.answer.grant !== 'string') throw new Refusal(
+      'e.self.unknown.response.f', 'The holder service did not say the presentation was delivered.');
     $('done-heading').textContent = result.receipt ? `Shared with ${name}. Receipt saved.` : `Shared with ${name}.`;
     $('done-detail').textContent = result.receipt ? `Packet ${result.receipt.packet} was held at ${when(result.receipt.heldAt)}.` : '';
     sheet('done');
@@ -307,11 +314,18 @@ $('qr-image').addEventListener('change', async () => {
   try {
     if (!file || file.size > 8388608) throw new Refusal(FILE_ERROR, 'Choose an image no larger than 8 MiB.');
     const bitmap = await createImageBitmap(file);
+    // A small file can still decode to a huge bitmap; bound the pixels before any canvas work.
+    if (bitmap.width * bitmap.height > MAX_QR_PIXELS) {
+      bitmap.close();
+      throw new Refusal(FILE_ERROR, 'Choose an image no larger than 16 megapixels.');
+    }
     const found = await decode(bitmap, bitmap.width, bitmap.height);
     if (!found) throw new Refusal(FILE_ERROR, 'No QR code could be read from that image.');
     await readRequest(found);
   } catch (error) { refuse(error instanceof Refusal ? error : new Refusal(FILE_ERROR, 'That image could not be read.')); }
 });
+
+const MAX_QR_PIXELS = 4096 * 4096;
 
 // --- pairing ----------------------------------------------------------------------------
 $('pair').addEventListener('submit', async event => {
@@ -324,7 +338,9 @@ $('pair').addEventListener('submit', async event => {
     $('pair-view').hidden = true; $('home').hidden = false;
     // The pairing code works once; a reload would leave the page with no way back in.
     window.addEventListener('beforeunload', leaving => { leaving.preventDefault(); leaving.returnValue = ''; });
-    await refresh();
+    // Paired already, so a failed first load is shown on the home view, never the hidden pair view.
+    try { await refresh(); } catch (error) { refuse(error instanceof Refusal ? error : new Refusal(
+      'e.env.holder.unreachable.r', 'The wallet paired, but its credentials could not be loaded. Restart the holder service and pair again.')); }
   } catch (error) {
     status.textContent = error.code === PAIR_INVALID ? "That pairing code isn't right. Check it and try again."
       : error.code === PAIRED ? 'This wallet is already paired. Restart the holder service to pair again.'
