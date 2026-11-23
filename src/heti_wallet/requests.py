@@ -34,6 +34,8 @@ AID = re.compile(r'(?:[BE][A-Za-z0-9_-]{43})')
 SAID = re.compile(r'(?:[EFGHI][A-Za-z0-9_-]{43})')
 PRINTED = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 LABEL = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,63}')
+NONCE = re.compile(r'[0-9a-f]{16}')
+"""imbu presentations v2: 64 random bits, printed as 16 lowercase hex digits."""
 CODE = re.compile(r'[ew](\.[a-z][a-z0-9-]*)+\.[fr]')
 
 REQUEST_FORMAT = 'e.input.format.presentation-request.f'
@@ -82,6 +84,7 @@ def parse(payload):
     labels = request['ask']
     if (request['type'] != REQUEST_TYPE or not AID.fullmatch(request['verifier'])
             or not SAID.fullmatch(request['schema']) or not SAID.fullmatch(request['d'])
+            or not NONCE.fullmatch(request['nonce'])
             or not isinstance(labels, list) or not 0 < len(labels) <= 16
             or not all(isinstance(label, str) and LABEL.fullmatch(label) for label in labels)
             or len(set(labels)) != len(labels)

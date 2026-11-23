@@ -355,7 +355,7 @@ def test_malformed_payloads_are_refused_by_shape(payload):
 def _good():
     return {'d': 'E' + 'A' * 43, 'type': presentation.REQUEST_TYPE, 'verifier': 'E' + 'B' * 43,
             'url': 'http://clerk/p', 'schema': 'E' + 'C' * 43,
-            'ask': ['givenName'], 'nonce': 'n', 'expires': '2030-01-01T00:00:00Z'}
+            'ask': ['givenName'], 'nonce': '0123456789abcdef', 'expires': '2030-01-01T00:00:00Z'}
 
 
 @pytest.mark.parametrize('change', [
@@ -365,6 +365,8 @@ def _good():
     lambda r: r.update(ask='givenName'), lambda r: r.update(url='ftp://x/y'),
     lambda r: r.update(oobi='http://w/oobi/x'), lambda r: r.update(nonce=7),
     lambda r: r.update(nonce=''), lambda r: r.update(election='bad election'),
+    lambda r: r.update(nonce='0' * 15), lambda r: r.update(nonce='0' * 17),
+    lambda r: r.update(nonce='0123456789ABCDEF'), lambda r: r.update(nonce='z' * 16),
     lambda r: r.update(election='E', packet='P'), lambda r: r.pop('nonce'),
     lambda r: r.update(extra='x'), lambda r: r.update(d='x'),
     lambda r: r.update(ask=[{}]), lambda r: r.update(ask=[['a']])])
@@ -483,7 +485,7 @@ async def test_a_seal_the_first_anchor_did_not_write_is_retried_then_refused(tmp
             return self.key_state
         monkeypatch.setattr(produce.OwnFacet, 'anchor', never)
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
-                             nonce='m' * 22)
+                             nonce='e' * 16)
         summary = await f.wallet.take_request(text)
         preview = f.wallet.request_preview(summary['token'], summary['credentials'][0])
         with pytest.raises(WalletError) as caught:

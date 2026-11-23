@@ -91,7 +91,7 @@ async def test_each_answer_spends_its_copy_and_the_next_uses_another(tmp_path, r
         presenters = []
         for n in range(2):
             text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
-                                 nonce=str(n) * 22)
+                                 nonce=str(n) * 16)
             summary = await f.wallet.take_request(text)
             offered = summary['credentials']
             preview = f.wallet.request_preview(summary['token'], offered[0])
@@ -102,7 +102,7 @@ async def test_each_answer_spends_its_copy_and_the_next_uses_another(tmp_path, r
         assert sorted(presenters) == sorted(aids), "two answers, two different holder AIDs"
         assert {row['said'] for row in f.wallet.credentials() if row['used']} == set(saids)
         text, _ = clerk.mint(schema=AGE_SCHEMA, disclose=['over21'], packet=None,
-                             nonce='z' * 22)
+                             nonce='f' * 16)
         with pytest.raises(WalletError) as caught:
             await f.wallet.take_request(text)
         assert caught.value.code == 'e.state.missing.unused-copy.f'
