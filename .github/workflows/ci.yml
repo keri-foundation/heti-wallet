@@ -11,19 +11,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Mint read-only private dependency token
-        id: dep-reader
-        uses: actions/create-github-app-token@v3.2.0
-        with:
-          client-id: Iv23liAQRlNEpCyR1RXt
-          private-key: ${{ secrets.DEP_READER_PRIVATE_KEY }}
-          owner: bakobo
-          repositories: heti
-          permission-contents: read
-      - name: Authenticate private git dependency
-        env:
-          TOKEN: ${{ steps.dep-reader.outputs.token }}
-        run: git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "ssh://git@github.com/"
       - uses: astral-sh/setup-uv@v10.2.0
         with:
           python-version: '3.14'

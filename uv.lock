@@ -414,7 +414,7 @@ wheels = [
 [[package]]
 name = "heti"
 version = "0.0.0"
-source = { git = "ssh://git@github.com/bakobo/heti?rev=c9f7c7144e2a6433389c2f2139c9038edae07e27#c9f7c7144e2a6433389c2f2139c9038edae07e27" }
+source = { git = "https://github.com/keri-foundation/heti?rev=3cceaa198b785b0eef59a3511c2217c5ee3f3f79#3cceaa198b785b0eef59a3511c2217c5ee3f3f79" }
 dependencies = [
     { name = "bakobo-errors" },
     { name = "fiki" },
@@ -453,7 +453,7 @@ requires-dist = [
     { name = "bakobo-errors" },
     { name = "falcon", specifier = ">=4.2" },
     { name = "fiki" },
-    { name = "heti", git = "ssh://git@github.com/bakobo/heti?rev=c9f7c7144e2a6433389c2f2139c9038edae07e27" },
+    { name = "heti", git = "https://github.com/keri-foundation/heti?rev=3cceaa198b785b0eef59a3511c2217c5ee3f3f79" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "keri" },
     { name = "uvicorn", specifier = ">=0.52.4" },

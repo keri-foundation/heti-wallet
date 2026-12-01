@@ -1,19 +1,20 @@
-[![CI](https://github.com/bakobo/heti-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/bakobo/heti-wallet/actions/workflows/ci.yml)
-[![Copilot Review Gate](https://github.com/bakobo/heti-wallet/actions/workflows/copilot-review-gate.yml/badge.svg)](https://github.com/bakobo/heti-wallet/actions/workflows/copilot-review-gate.yml)
+[![CI](https://github.com/keri-foundation/heti-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/keri-foundation/heti-wallet/actions/workflows/ci.yml)
 
 # heti-wallet
 
 A local browser wallet for the SEDI Summit demonstration. A Python holder service owns one heti lockbox and binds only to `127.0.0.1`; holder signing keys stay there. The same-origin browser pairs once using a terminal code and signs API requests with a non-extractable session key.
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and provide SSH access to the private `bakobo/heti` dependency. From a fresh clone:
+> **Demoware, incubating.** heti-wallet was written at [Bakobo](https://bakobo.com) as a demonstration for the November 2026 SEDI Summit, and is published here under Apache-2.0 for contribution to the KERI Foundation. It shows a holder wallet over [heti](https://github.com/keri-foundation/heti) working end to end. It is not a product: it has not been hardened to hold real keys or real credentials, nobody is committed to maintaining it, and its interfaces may change or go away. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From a fresh clone:
 
 ```sh
-nice -n 19 ionice -c 3 uv sync --frozen
-nice -n 19 ionice -c 3 uv run playwright install --with-deps chromium
-nice -n 19 ionice -c 3 uv run pytest
+uv sync --frozen
+uv run playwright install --with-deps chromium
+uv run pytest
 ```
 
-Python 3.14 is required. Tests enforce 100% Python branch coverage and exercise five independent browser starts. CI needs the Bakobo Dependency Reader App secret `DEP_READER_PRIVATE_KEY`, with read access to heti; repository tokens alone cannot fetch that private dependency.
+Python 3.14 is required. Tests enforce 100% Python branch coverage and exercise five independent browser starts.
 
 Create a new demo lockbox in an existing parent directory:
 
