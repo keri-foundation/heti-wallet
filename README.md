@@ -4,7 +4,7 @@
 
 A local browser wallet for the SEDI Summit demonstration. A Python holder service owns one heti lockbox and binds only to `127.0.0.1`; holder signing keys stay there. The same-origin browser pairs once using a terminal code and signs API requests with a non-extractable session key.
 
-> **Demoware, incubating.** heti-wallet was written at [Bakobo](https://bakobo.com) as a demonstration for the November 2026 SEDI Summit, and is published here under Apache-2.0 for contribution to the KERI Foundation. It shows a holder wallet over [heti](https://github.com/keri-foundation/heti) working end to end. It is not a product: it has not been hardened to hold real keys or real credentials, nobody is committed to maintaining it, and its interfaces may change or go away. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
+> **Demoware.** heti-wallet was written as a demonstration for the November 2026 SEDI Summit, and is published under Apache-2.0. It shows a holder wallet over [heti](https://github.com/keri-foundation/heti) working end to end. It is not a product: it has not been hardened to hold real keys or real credentials, nobody is committed to maintaining it, and its interfaces may change or go away. To contribute, see [`CONTRIBUTING.md`](CONTRIBUTING.md); to report a vulnerability, [`SECURITY.md`](SECURITY.md).
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From a fresh clone:
 
