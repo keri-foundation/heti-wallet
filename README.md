@@ -1,4 +1,5 @@
 [![CI](https://github.com/keri-foundation/heti-wallet/actions/workflows/ci.yml/badge.svg)](https://github.com/keri-foundation/heti-wallet/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/keri-foundation/heti-wallet/actions/workflows/codeql.yml/badge.svg)](https://github.com/keri-foundation/heti-wallet/actions/workflows/codeql.yml)
 
 # heti-wallet
 
